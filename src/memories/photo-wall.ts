@@ -26,6 +26,8 @@ export class PhotoWall {
 
     private developTime = 0;
 
+    private destroyed = false;
+
     constructor(app: AppBase, rect: WallRect, memories: Memory[]) {
         this.app = app;
         this.root = new Entity('photo-wall');
@@ -76,7 +78,7 @@ export class PhotoWall {
         const worker = async () => {
             for (;;) {
                 const polaroid = queue.shift();
-                if (!polaroid) {
+                if (!polaroid || this.destroyed) {
                     return;
                 }
                 try {
@@ -90,9 +92,15 @@ export class PhotoWall {
                         resizeQuality: 'high',
                         imageOrientation: 'from-image'
                     });
-                    polaroid.setPhoto(this.app.graphicsDevice, bitmap);
+                    // the wall may have been rebuilt while this photo decoded
+                    if (!this.destroyed) {
+                        polaroid.setPhoto(this.app.graphicsDevice, bitmap);
+                    }
                     bitmap.close();
                 } catch (error) {
+                    if (this.destroyed) {
+                        return;
+                    }
                     console.warn(`[memories] could not load ${polaroid.memory.url}:`, error);
                     polaroid.setPlaceholder(this.app.graphicsDevice);
                 }
@@ -125,5 +133,18 @@ export class PhotoWall {
         for (const p of this.polaroids) {
             p.update(dt);
         }
+    }
+
+    /** Frees every card's textures and removes the wall from the scene. */
+    destroy() {
+        if (this.destroyed) {
+            return;
+        }
+        this.destroyed = true;
+        for (const p of this.polaroids) {
+            p.destroy();
+        }
+        this.polaroids.length = 0;
+        this.root.destroy();
     }
 }

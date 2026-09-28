@@ -117,6 +117,46 @@ const UV_CORNERS = [
     [0, 0]
 ];
 
+const spanUvs: number[][] = [
+    [0, 0],
+    [0, 0],
+    [0, 0],
+    [0, 0]
+];
+
+/**
+ * Tile-space uvs of one full-cube face when `span` voxels share a tile: the face's u axis runs
+ * from its first corner to its second and v runs down from its fourth to its first, so the
+ * projection of each corner picks the cell and the pattern continues across neighbouring voxels.
+ */
+const faceSpanUvs = (face: Face, x: number, y: number, z: number, span: number) => {
+    const c = face.c;
+    const ux = c[1][0] - c[0][0];
+    const uy = c[1][1] - c[0][1];
+    const uz = c[1][2] - c[0][2];
+    const vx = c[0][0] - c[3][0];
+    const vy = c[0][1] - c[3][1];
+    const vz = c[0][2] - c[3][2];
+    let uMin = Infinity;
+    let vMin = Infinity;
+    for (let i = 0; i < 4; i++) {
+        const px = x + c[i][0];
+        const py = y + c[i][1];
+        const pz = z + c[i][2];
+        spanUvs[i][0] = px * ux + py * uy + pz * uz;
+        spanUvs[i][1] = px * vx + py * vy + pz * vz;
+        uMin = Math.min(uMin, spanUvs[i][0]);
+        vMin = Math.min(vMin, spanUvs[i][1]);
+    }
+    const cellU = ((uMin % span) + span) % span;
+    const cellV = ((vMin % span) + span) % span;
+    for (let i = 0; i < 4; i++) {
+        spanUvs[i][0] = (cellU + spanUvs[i][0] - uMin) / span;
+        spanUvs[i][1] = (cellV + spanUvs[i][1] - vMin) / span;
+    }
+    return spanUvs;
+};
+
 const AO_LEVELS = [0.5, 0.68, 0.84, 1];
 
 /** Rotates a face key by quarter turns around +Y so oriented props face the room. */
@@ -149,7 +189,8 @@ class Builder {
         brightness: number[],
         tint: [number, number, number],
         alpha: number[],
-        flip: boolean
+        flip: boolean,
+        uvs: number[][] = UV_CORNERS
     ) {
         const base = this.vertexCount;
         const tu = (tile % ATLAS_TILES) / ATLAS_TILES;
@@ -161,8 +202,8 @@ class Builder {
             const p = corners[i];
             this.positions.push(p[0], p[1], p[2]);
             this.normals.push(normal[0], normal[1], normal[2]);
-            const u = UV_CORNERS[i][0];
-            const v = UV_CORNERS[i][1];
+            const u = uvs[i][0];
+            const v = uvs[i][1];
             this.uvs.push(tu + inset + u * (step - inset * 2), tv + inset + v * (step - inset * 2));
             const k = brightness[i];
             this.colors.push(
@@ -195,6 +236,11 @@ export type MeshMaterials = Record<Bucket, StandardMaterial>;
 
 type MeshOptions = {
     castShadows?: boolean;
+    /**
+     * Voxels per atlas tile along each axis (default 1: one tile per face). Small props meshed
+     * at a fraction of a block set this to the inverse scale so their texels stay world-sized.
+     */
+    tileSpan?: number;
 };
 
 /**
@@ -208,7 +254,8 @@ const meshChunk = (
     cy: number,
     cz: number,
     device: GraphicsDevice,
-    materials: MeshMaterials
+    materials: MeshMaterials,
+    tileSpan: number
 ) => {
     const builders: Record<Bucket, Builder> = {
         opaque: new Builder(),
@@ -347,7 +394,8 @@ const meshChunk = (
                         alpha[i] = sway;
                     }
                     const flip = brightness[0] + brightness[2] < brightness[1] + brightness[3];
-                    builder.quad(corners, face.n, tile, brightness, tint, alpha, flip);
+                    const uvs = full && tileSpan > 1 ? faceSpanUvs(face, x, y, z, tileSpan) : UV_CORNERS;
+                    builder.quad(corners, face.n, tile, brightness, tint, alpha, flip, uvs);
                 }
             }
         }
@@ -387,7 +435,7 @@ export const meshGrid = (
     for (let cy = 0; cy < chunksY; cy++) {
         for (let cz = 0; cz < chunksZ; cz++) {
             for (let cx = 0; cx < chunksX; cx++) {
-                const instances = meshChunk(grid, cx, cy, cz, device, materials);
+                const instances = meshChunk(grid, cx, cy, cz, device, materials, options.tileSpan ?? 1);
                 if (instances.length === 0) {
                     continue;
                 }

@@ -14,7 +14,7 @@ import {
     Vec3
 } from 'playcanvas';
 
-type Sprite = 'dot' | 'petal' | 'heart';
+type Sprite = 'dot' | 'petal' | 'heart' | 'sparkle';
 
 const drawSprite = (kind: Sprite, size: number) => {
     const canvas = document.createElement('canvas');
@@ -50,6 +50,36 @@ const drawSprite = (kind: Sprite, size: number) => {
             [...row].forEach((c, x) => {
                 if (c === '#') {
                     ctx.fillRect(x * px, (y + 3) * px, px, px);
+                }
+            });
+        });
+    } else if (kind === 'sparkle') {
+        // a four-point pixel star
+        const cells = 16;
+        const px = size / cells;
+        const shape = [
+            '.......##.......',
+            '.......##.......',
+            '.......##.......',
+            '......####......',
+            '......####......',
+            '.....######.....',
+            '...##########...',
+            '################',
+            '################',
+            '...##########...',
+            '.....######.....',
+            '......####......',
+            '......####......',
+            '.......##.......',
+            '.......##.......',
+            '.......##.......'
+        ];
+        ctx.fillStyle = '#ffffff';
+        shape.forEach((row, y) => {
+            [...row].forEach((c, x) => {
+                if (c === '#') {
+                    ctx.fillRect(x * px, y * px, px, px);
                 }
             });
         });
@@ -259,6 +289,47 @@ export const createHeartParticles = (app: AppBase, center: Vec3, width: number) 
         colorMap: heart,
         lighting: false,
         intensity: 1.8,
+        depthWrite: false,
+        preWarm: true
+    });
+    app.root.addChild(entity);
+    return entity;
+};
+
+/** Twinkling gold and pink sparkles floating up around the birthday cake. */
+export const createCakeSparkles = (app: AppBase, base: Vec3, height: number) => {
+    const sparkle = spriteTexture(app.graphicsDevice, 'sparkle');
+    const entity = new Entity('cake-sparkles');
+    entity.setPosition(base.x, base.y + height * 0.5 + 0.15, base.z);
+    entity.addComponent('particlesystem', {
+        numParticles: 26,
+        lifetime: 1.8,
+        rate: 0.05,
+        rate2: 0.12,
+        emitterShape: EMITTERSHAPE_BOX,
+        emitterExtents: new Vec3(1.3, height + 0.5, 1.3),
+        localVelocityGraph: curve3(0.08, 0.32, 0.08),
+        localVelocityGraph2: curve3(-0.08, 0.14, -0.08),
+        rotationSpeedGraph: new Curve([0, 70]),
+        rotationSpeedGraph2: new Curve([0, -70]),
+        scaleGraph: new Curve([0, 0.05, 0.3, 0.11, 1, 0.03]),
+        scaleGraph2: new Curve([0, 0.03, 0.3, 0.07, 1, 0.02]),
+        colorGraph: new CurveSet([
+            [0, 1, 1, 1],
+            [0, 0.88, 1, 0.6],
+            [0, 0.5, 1, 0.75]
+        ]),
+        colorGraph2: new CurveSet([
+            [0, 1, 1, 1],
+            [0, 0.95, 1, 0.95],
+            [0, 0.85, 1, 1]
+        ]),
+        // a twinkle: two bright peaks per life
+        alphaGraph: new Curve([0, 0, 0.18, 1, 0.42, 0.25, 0.66, 1, 1, 0]),
+        blendType: BLEND_ADDITIVE,
+        colorMap: sparkle,
+        lighting: false,
+        intensity: 2.6,
         depthWrite: false,
         preWarm: true
     });

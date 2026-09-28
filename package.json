@@ -2,7 +2,7 @@
     "name": "romanticraft",
     "version": "1.0.0",
     "private": true,
-    "description": "Romantic Craft: a Minecraft-style voxel world at sunset with a house full of polaroid memories, made as a gift for Andrea",
+    "description": "Andycraft (Romantic Edition): a blocky voxel world at sunset with a house full of polaroid memories, made as a gift for Andrea",
     "type": "module",
     "scripts": {
         "build": "tsc --noEmit && vite build",

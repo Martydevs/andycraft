@@ -175,107 +175,11 @@ canvas {
     pointer-events: none;
 }
 
-.card {
-    width: min(520px, calc(100vw - 40px));
-    padding: 32px 36px 28px;
-    border: 4px solid var(--pink);
-    border-radius: 4px;
-    background: linear-gradient(180deg, #4a2334, #341726);
-    box-shadow:
-        0 0 0 4px #1b0b12,
-        0 24px 60px rgba(0, 0, 0, 0.6),
-        inset 0 0 40px rgba(255, 122, 162, 0.15);
-    text-align: center;
-    image-rendering: pixelated;
-}
-
-.card h1 {
-    margin: 0 0 6px;
-    font-family: var(--font-ui);
-    font-size: 64px;
-    font-weight: 400;
-    line-height: 1;
-    color: var(--pink-soft);
-    text-shadow:
-        3px 3px 0 var(--pink-deep),
-        0 0 24px rgba(255, 122, 162, 0.7);
-}
-
-.card h1 .heart {
-    color: var(--pink);
-    animation: heartbeat 1.4s ease-in-out infinite;
-    display: inline-block;
-}
-
-.card .sub {
-    margin: 0 0 22px;
-    font-family: var(--font-hand);
-    font-size: 30px;
-    color: var(--cream);
-}
-
-.card .controls {
-    margin: 18px 0 0;
-    font-size: 20px;
-    color: rgba(255, 244, 236, 0.7);
-}
-
-.card .controls kbd {
-    display: inline-block;
-    min-width: 24px;
-    padding: 0 6px;
-    margin: 0 1px;
-    border: 2px solid rgba(255, 244, 236, 0.45);
-    border-bottom-width: 4px;
-    border-radius: 4px;
-    font: inherit;
-    text-align: center;
-}
-
-.btn {
-    display: inline-block;
-    padding: 10px 34px;
-    border: 3px solid #1b0b12;
-    border-radius: 3px;
-    background: linear-gradient(180deg, var(--pink), var(--pink-deep));
-    box-shadow:
-        inset 0 3px 0 rgba(255, 255, 255, 0.35),
-        inset 0 -4px 0 rgba(0, 0, 0, 0.3),
-        0 6px 0 #1b0b12;
-    color: #fff;
-    font-family: var(--font-ui);
-    font-size: 32px;
-    letter-spacing: 1px;
-    text-shadow: 2px 2px 0 rgba(0, 0, 0, 0.35);
-    cursor: pointer;
-    transition:
-        transform 0.08s,
-        box-shadow 0.08s,
-        filter 0.15s;
-}
-
-.btn:hover {
-    filter: brightness(1.1);
-}
-
-.btn:active {
-    transform: translateY(4px);
-    box-shadow:
-        inset 0 3px 0 rgba(255, 255, 255, 0.35),
-        inset 0 -4px 0 rgba(0, 0, 0, 0.3),
-        0 2px 0 #1b0b12;
-}
-
-.overlay.pause .card {
-    cursor: pointer;
-}
-
-.overlay.pause h1 {
-    font-size: 52px;
-}
-
-.overlay.pause .sub {
-    margin-bottom: 0;
+.overlay.pause {
+    flex-direction: column;
+    gap: 22px;
+    background: rgba(16, 6, 12, 0.55);
+    backdrop-filter: blur(3px);
 }
 
 /* --- lightbox ---------------------------------------------------------- */
@@ -447,10 +351,497 @@ canvas {
     .hud {
         font-size: 18px;
     }
-    .card h1 {
-        font-size: 44px;
-    }
     .nav {
         display: none;
+    }
+}
+
+/* --- title menu -------------------------------------------------------- */
+
+.menu {
+    position: fixed;
+    inset: 0;
+    z-index: 20;
+    color: #fff;
+    font-family: var(--font-ui);
+    line-height: 1.2;
+    opacity: 1;
+    transition: opacity 0.6s;
+}
+
+.menu.hidden-soft {
+    opacity: 0;
+    pointer-events: none;
+}
+
+.menu.hidden-soft * {
+    pointer-events: none !important;
+}
+
+/* a soft top and bottom vignette on the title; dimmer and blurred behind the panels */
+.menu-shade {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+        180deg,
+        rgba(20, 8, 14, 0.5) 0%,
+        rgba(20, 8, 14, 0) 34%,
+        rgba(20, 8, 14, 0) 60%,
+        rgba(20, 8, 14, 0.55) 100%
+    );
+    pointer-events: none;
+    transition:
+        background 0.5s,
+        backdrop-filter 0.5s;
+}
+
+.menu[data-screen='photos'] .menu-shade {
+    background: rgba(16, 6, 12, 0.66);
+    backdrop-filter: blur(5px);
+}
+
+.menu[data-screen='settings'] .menu-shade {
+    background: rgba(16, 6, 12, 0.66);
+    backdrop-filter: blur(5px);
+}
+
+.menu[data-screen='goodbye'] .menu-shade {
+    background: rgba(10, 3, 7, 0.82);
+    backdrop-filter: blur(5px);
+}
+
+.menu[data-screen='avatar'] .menu-shade {
+    background: linear-gradient(90deg, rgba(16, 6, 12, 0) 40%, rgba(16, 6, 12, 0.55) 100%);
+}
+
+.screen {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.35s;
+}
+
+.screen.active {
+    opacity: 1;
+    pointer-events: auto;
+}
+
+.title-screen {
+    justify-content: flex-start;
+    gap: clamp(26px, 7vh, 70px);
+    padding: max(7vh, 28px) 16px 16px;
+}
+
+.logo {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+}
+
+.logo-art {
+    width: min(760px, 88vw);
+    height: auto;
+    image-rendering: pixelated;
+    filter: drop-shadow(0 10px 18px rgba(0, 0, 0, 0.45));
+}
+
+.edition {
+    margin-top: -0.2em;
+    padding-left: 0.32em;
+    color: var(--cream);
+    font-size: clamp(22px, 3.2vw, 36px);
+    letter-spacing: 0.32em;
+    text-transform: uppercase;
+    text-shadow:
+        2px 2px 0 var(--pink-deep),
+        0 0 14px rgba(255, 122, 162, 0.7);
+}
+
+.splash {
+    position: absolute;
+    top: 50%;
+    left: 94%;
+    translate: -50% -50%;
+    color: #ffff55;
+    /* long lines shrink so they stay a similar length, as the original splash does */
+    font-size: calc(clamp(20px, 2.6vw, 30px) * min(1, 24 / var(--len, 24)));
+    text-shadow: 2px 2px 0 #3f3f15;
+    white-space: nowrap;
+    rotate: -20deg;
+    pointer-events: none;
+    animation: splash 0.5s ease-in-out infinite alternate;
+}
+
+@keyframes splash {
+    from {
+        scale: 1;
+    }
+    to {
+        scale: 1.09;
+    }
+}
+
+.menu-buttons,
+.mc-row {
+    display: flex;
+    gap: 10px;
+    width: min(400px, calc(100vw - 32px));
+}
+
+.menu-buttons {
+    flex-direction: column;
+}
+
+.mc-row .mc-btn {
+    flex: 1 1 0;
+}
+
+/* grey stone buttons: the stone tile comes from the block atlas (--btn-stone on :root, set by menu.ts) */
+.mc-btn {
+    height: 44px;
+    padding: 0 14px;
+    border: 2px solid #000;
+    background:
+        linear-gradient(180deg, rgba(255, 255, 255, 0.1), rgba(0, 0, 0, 0.16)),
+        var(--btn-stone, none) 0 0 / 48px 48px repeat,
+        #7d7d7d;
+    box-shadow:
+        inset 2px 2px 0 rgba(255, 255, 255, 0.34),
+        inset -2px -3px 0 rgba(0, 0, 0, 0.38);
+    color: #fff;
+    font-family: var(--font-ui);
+    font-size: 26px;
+    line-height: 1;
+    text-shadow: 2px 2px 0 #3f3f3f;
+    image-rendering: pixelated;
+    cursor: pointer;
+}
+
+.mc-btn:hover,
+.mc-btn:focus-visible {
+    border-color: var(--cream);
+    outline: none;
+    background:
+        linear-gradient(180deg, rgba(255, 122, 162, 0.5), rgba(201, 70, 111, 0.55)),
+        var(--btn-stone, none) 0 0 / 48px 48px repeat,
+        #b0707f;
+    color: #ffffa0;
+}
+
+.mc-btn:active {
+    box-shadow:
+        inset -2px -2px 0 rgba(255, 255, 255, 0.25),
+        inset 2px 3px 0 rgba(0, 0, 0, 0.4);
+}
+
+.mc-btn.wide {
+    width: 100%;
+}
+
+.mc-btn.square {
+    flex: 0 0 44px;
+    width: 44px;
+    padding: 0;
+}
+
+.screen-title {
+    margin: 0;
+    color: #fff;
+    font-size: 34px;
+    font-weight: 400;
+    text-shadow: 2px 2px 0 #3f3f3f;
+}
+
+.mc-panel {
+    border: 2px solid rgba(255, 255, 255, 0.2);
+    background: rgba(0, 0, 0, 0.55);
+    box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.6);
+}
+
+/* photos */
+
+.photos-screen {
+    justify-content: center;
+    gap: 12px;
+    padding: 24px 16px;
+}
+
+.photos-panel {
+    position: relative;
+    width: min(880px, 100%);
+    height: min(58vh, 540px);
+    padding: 16px;
+    overflow-y: auto;
+    transition:
+        border-color 0.15s,
+        background 0.15s;
+}
+
+.photos-screen.dragging .photos-panel {
+    border-color: var(--pink);
+    background: rgba(90, 24, 48, 0.62);
+}
+
+.thumbs {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 18px;
+}
+
+.thumb {
+    position: relative;
+    margin: 0;
+    padding: 8px 8px 4px;
+    background: #fffaf3;
+    box-shadow: 0 6px 14px rgba(0, 0, 0, 0.45);
+}
+
+.thumb:nth-child(3n + 1) {
+    rotate: -1.5deg;
+}
+
+.thumb:nth-child(3n + 2) {
+    rotate: 1deg;
+}
+
+.thumb img {
+    display: block;
+    width: 100%;
+    aspect-ratio: 1;
+    object-fit: cover;
+    background: #f1e6dc;
+}
+
+.thumb input {
+    width: 100%;
+    margin-top: 6px;
+    padding: 0 2px;
+    border: none;
+    border-bottom: 1px dashed rgba(59, 31, 43, 0.35);
+    outline: none;
+    background: transparent;
+    color: var(--ink);
+    font-family: var(--font-hand);
+    font-size: 22px;
+    -webkit-user-select: text;
+    user-select: text;
+}
+
+.thumb-remove {
+    position: absolute;
+    top: -10px;
+    right: -10px;
+    width: 28px;
+    height: 28px;
+    border: 2px solid #000;
+    border-radius: 50%;
+    background: var(--pink-deep);
+    color: #fff;
+    font-family: var(--font-ui);
+    font-size: 24px;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.thumb-remove:hover {
+    background: var(--pink);
+}
+
+.photos-empty {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin: 0;
+    padding: 20px;
+    color: rgba(255, 255, 255, 0.72);
+    font-size: 26px;
+    text-align: center;
+    pointer-events: none;
+}
+
+.photos-note {
+    margin: 0;
+    color: rgba(255, 255, 255, 0.75);
+    font-size: 20px;
+    text-align: center;
+}
+
+.photos-screen .mc-row {
+    width: min(420px, 100%);
+}
+
+/* avatar */
+
+.avatar-screen {
+    flex-direction: row;
+    justify-content: flex-end;
+    padding: 16px max(16px, 6vw);
+}
+
+.avatar-drag {
+    position: absolute;
+    inset: 0;
+    cursor: grab;
+    touch-action: none;
+}
+
+.avatar-drag:active {
+    cursor: grabbing;
+}
+
+.avatar-panel {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    width: min(360px, 100%);
+    padding: 20px;
+}
+
+.skin-picker {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+}
+
+.skin-name {
+    flex: 1;
+    color: #ffff55;
+    font-size: 30px;
+    text-align: center;
+    text-shadow: 2px 2px 0 #3f3f15;
+}
+
+.skin-count,
+.avatar-hint {
+    margin: 0;
+    color: rgba(255, 255, 255, 0.75);
+    font-size: 20px;
+    text-align: center;
+}
+
+.avatar-hint kbd {
+    display: inline-block;
+    padding: 0 5px;
+    border: 2px solid rgba(255, 255, 255, 0.5);
+    border-bottom-width: 4px;
+    border-radius: 4px;
+    font: inherit;
+}
+
+/* settings */
+
+.settings-screen {
+    justify-content: center;
+    gap: 18px;
+    padding: 16px;
+}
+
+.settings-panel {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    width: min(400px, calc(100vw - 32px));
+    padding: 18px 20px 16px;
+}
+
+.settings-label {
+    margin: 0;
+    color: rgba(255, 255, 255, 0.75);
+    font-size: 22px;
+    text-align: center;
+}
+
+.quality-options {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    width: 100%;
+}
+
+/* the chosen preset stays lit like a hovered button and gets a check mark */
+.mc-btn.quality-option.selected {
+    border-color: var(--cream);
+    background:
+        linear-gradient(180deg, rgba(255, 122, 162, 0.5), rgba(201, 70, 111, 0.55)),
+        var(--btn-stone, none) 0 0 / 48px 48px repeat,
+        #b0707f;
+    color: #ffffa0;
+}
+
+.mc-btn.quality-option.selected::before {
+    content: '✔ ';
+}
+
+.settings-hint {
+    min-height: 2.4em;
+    margin: 0;
+    color: var(--cream);
+    font-size: 20px;
+    line-height: 1.2;
+    text-align: center;
+}
+
+.settings-screen > .mc-btn {
+    width: min(400px, calc(100vw - 32px));
+}
+
+/* goodbye */
+
+.goodbye-screen {
+    justify-content: center;
+    gap: 12px;
+    padding: 16px;
+    text-align: center;
+}
+
+.goodbye-title {
+    margin: 0;
+    color: var(--pink-soft);
+    font-size: clamp(40px, 7vw, 72px);
+    font-weight: 400;
+    text-shadow:
+        3px 3px 0 var(--pink-deep),
+        0 0 24px rgba(255, 122, 162, 0.7);
+}
+
+.goodbye-title .heart {
+    display: inline-block;
+    color: var(--pink);
+    animation: heartbeat 1.4s ease-in-out infinite;
+}
+
+.goodbye-sub {
+    margin: 0 0 12px;
+    color: var(--cream);
+    font-family: var(--font-hand);
+    font-size: 30px;
+}
+
+.goodbye-screen .mc-btn {
+    width: min(400px, calc(100vw - 32px));
+}
+
+@media (max-width: 640px) {
+    .splash {
+        top: 92%;
+        left: 70%;
+    }
+    .avatar-screen {
+        align-items: flex-end;
+        justify-content: center;
+    }
+    .menu[data-screen='avatar'] .menu-shade {
+        background: linear-gradient(180deg, rgba(16, 6, 12, 0) 45%, rgba(16, 6, 12, 0.6) 100%);
     }
 }

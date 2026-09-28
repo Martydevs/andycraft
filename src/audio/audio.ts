@@ -3,8 +3,13 @@ import type { Player } from '../player/controller';
 export type Surface = 'grass' | 'wood';
 
 export type Audio = {
-    /** Creates the audio context and starts the music. Call from a user gesture. */
+    /** Creates the audio context and starts (or resumes) the music. Call from a user gesture. */
     start(): void;
+    /** Creates the audio context without the music, so menu clicks can sound. User gesture. */
+    unlock(): void;
+    /** Fades the music out, e.g. when leaving the game. */
+    fadeOut(): void;
+    click(): void;
     toggleMusic(): boolean;
     readonly musicEnabled: boolean;
     readonly musicAvailable: boolean;
@@ -39,6 +44,13 @@ export const createAudio = (): Audio => {
         window.clearInterval(fadeTimer);
         const step = 1 / 20;
         const delta = (target - music.volume) * (step / seconds);
+        if (Math.abs(delta) < 1e-6) {
+            music.volume = target;
+            if (target === 0) {
+                music.pause();
+            }
+            return;
+        }
         fadeTimer = window.setInterval(() => {
             const next = music.volume + delta;
             if ((delta > 0 && next >= target) || (delta < 0 && next <= target)) {
@@ -130,12 +142,25 @@ export const createAudio = (): Audio => {
             return musicAvailable;
         },
         start() {
-            if (started) {
-                return;
-            }
-            started = true;
             ensureContext();
+            started = true;
+            // also resumes after a fade-out from Salir, cancelling one still in progress
             playMusic();
+        },
+        unlock() {
+            const context = ensureContext();
+            if (context.state === 'suspended') {
+                void context.resume();
+            }
+        },
+        fadeOut() {
+            if (!music.paused) {
+                fadeTo(0, 1.2);
+            }
+        },
+        click() {
+            noiseBurst(0.035, 2600, 0.9, 0.05, 'bandpass');
+            tone(520, 0.06, 0.035, 'triangle');
         },
         toggleMusic() {
             musicEnabled = !musicEnabled;

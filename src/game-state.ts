@@ -3,22 +3,25 @@ import type { AppBase } from 'playcanvas';
 /**
  * The game's control flow:
  *
- * - `intro`: the welcome overlay is up, nothing moves.
+ * - `menu`: the title screen and its sub-screens are up over the live world; the player's
+ *   input is off and the menu camera drives the view.
  * - `playing`: pointer is locked, the player walks around.
- * - `paused`: pointer lock was lost (Esc, tab blur); the pause overlay is up.
+ * - `paused`: pointer lock was lost (Esc, tab blur); the pause overlay is up and nothing moves.
  * - `viewing`: the lightbox is open; pointer is free so she can use the buttons.
  */
-export type GameState = 'intro' | 'playing' | 'paused' | 'viewing';
+export type GameState = 'menu' | 'playing' | 'paused' | 'viewing';
 
 type Listener = (next: GameState, prev: GameState) => void;
 
 export type GameStateMachine = {
     readonly state: GameState;
     on(listener: Listener): () => void;
-    /** Intro → playing. Must be called from a user gesture (pointer lock). */
+    /** Menu → playing. Must be called from a user gesture (pointer lock). */
     start(): void;
     /** Paused → playing. Must be called from a user gesture (pointer lock). */
     resume(): void;
+    /** Paused → menu, back to the title screen. */
+    toMenu(): void;
     /** Playing → viewing. Releases the pointer so the lightbox is usable. */
     openViewer(): void;
     /** Viewing → playing. Falls back to paused when the browser refuses to re-lock. */
@@ -26,7 +29,7 @@ export type GameStateMachine = {
 };
 
 export const createGameState = (app: AppBase, canvas: HTMLCanvasElement): GameStateMachine => {
-    let state: GameState = 'intro';
+    let state: GameState = 'menu';
     const listeners = new Set<Listener>();
     let relockTimer = 0;
 
@@ -36,8 +39,8 @@ export const createGameState = (app: AppBase, canvas: HTMLCanvasElement): GameSt
         }
         const prev = state;
         state = next;
-        // the simulation, particles, timers and physics only advance while playing
-        app.timeScale = next === 'playing' ? 1 : 0;
+        // the world stays alive behind the menu; pause and the lightbox freeze everything
+        app.timeScale = next === 'playing' || next === 'menu' ? 1 : 0;
         for (const listener of listeners) {
             listener(next, prev);
         }
@@ -72,7 +75,7 @@ export const createGameState = (app: AppBase, canvas: HTMLCanvasElement): GameSt
     document.addEventListener('pointerlockchange', () => {
         if (isLocked()) {
             // idempotent: entering the lock while already playing changes nothing
-            if (state === 'intro' || state === 'paused') {
+            if (state === 'paused') {
                 set('playing');
             }
         } else if (state === 'playing') {
@@ -97,7 +100,7 @@ export const createGameState = (app: AppBase, canvas: HTMLCanvasElement): GameSt
             return () => listeners.delete(listener);
         },
         start() {
-            if (state !== 'intro') {
+            if (state !== 'menu') {
                 return;
             }
             set('playing');
@@ -109,6 +112,13 @@ export const createGameState = (app: AppBase, canvas: HTMLCanvasElement): GameSt
             }
             set('playing');
             requestLock();
+        },
+        toMenu() {
+            if (state !== 'paused') {
+                return;
+            }
+            window.clearTimeout(relockTimer);
+            set('menu');
         },
         openViewer() {
             if (state !== 'playing') {

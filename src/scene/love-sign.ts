@@ -1,25 +1,11 @@
 import type { AppBase, Entity } from 'playcanvas';
 import { Color, StandardMaterial, Vec3 } from 'playcanvas';
 
+import { GLYPH_H, GLYPH_W, PIXEL_FONT as FONT } from '../ui/pixel-font';
 import { B } from '../world/blocks';
 import { meshGrid } from '../world/mesher';
 import { VoxelGrid } from '../world/voxel-grid';
 
-/** 5 × 7 bitmap glyphs, top row first. */
-const FONT: Record<string, string[]> = {
-    T: ['#####', '..#..', '..#..', '..#..', '..#..', '..#..', '..#..'],
-    E: ['#####', '#....', '#....', '####.', '#....', '#....', '#####'],
-    A: ['.###.', '#...#', '#...#', '#####', '#...#', '#...#', '#...#'],
-    M: ['#...#', '##.##', '#.#.#', '#.#.#', '#...#', '#...#', '#...#'],
-    O: ['.###.', '#...#', '#...#', '#...#', '#...#', '#...#', '.###.'],
-    N: ['#...#', '##..#', '#.#.#', '#..##', '#...#', '#...#', '#...#'],
-    D: ['####.', '#...#', '#...#', '#...#', '#...#', '#...#', '####.'],
-    R: ['####.', '#...#', '#...#', '####.', '#.#..', '#..#.', '#...#'],
-    ' ': ['.....', '.....', '.....', '.....', '.....', '.....', '.....']
-};
-
-const GLYPH_W = 5;
-const GLYPH_H = 7;
 const GAP = 1;
 const LINE_GAP = 2;
 

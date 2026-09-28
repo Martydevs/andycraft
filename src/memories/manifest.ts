@@ -25,7 +25,7 @@ const PLACEHOLDER_CAPTIONS = [
     'Y las que faltan…'
 ];
 
-const formatDate = (raw: string) => {
+export const formatDate = (raw: string) => {
     if (!raw) {
         return '';
     }
@@ -36,17 +36,38 @@ const formatDate = (raw: string) => {
     return new Intl.DateTimeFormat('es-MX', { day: 'numeric', month: 'long', year: 'numeric' }).format(parsed);
 };
 
-export const placeholderMemories = (count = 12): Memory[] =>
+/** The wall never shows fewer cards than this; empty slots get pastel placeholders. */
+export const MIN_CARDS = 12;
+/** Beyond this the cards get too small to read. */
+export const MAX_CARDS = 24;
+
+export const placeholderMemories = (count = MIN_CARDS, from = 0): Memory[] =>
     Array.from({ length: count }, (_, i) => ({
         url: null,
-        caption: PLACEHOLDER_CAPTIONS[i % PLACEHOLDER_CAPTIONS.length],
+        caption: PLACEHOLDER_CAPTIONS[(from + i) % PLACEHOLDER_CAPTIONS.length],
         date: '',
         dateLabel: ''
     }));
 
 /**
- * Loads `public/memories/memories.json`. A missing or empty manifest yields pastel placeholder
- * cards so the scene still works before the photos are added.
+ * The wall's cards: the manifest's memories, then the ones uploaded this session, then
+ * placeholders up to {@link MIN_CARDS}, capped at {@link MAX_CARDS}.
+ *
+ * @param manifest - Memories from `memories.json`.
+ * @param uploads - Memories uploaded from the menu.
+ * @returns The cards in wall order.
+ */
+export const mergeMemories = (manifest: Memory[], uploads: Memory[]): Memory[] => {
+    const cards = [...manifest, ...uploads].slice(0, MAX_CARDS);
+    return cards.length >= MIN_CARDS
+        ? cards
+        : [...cards, ...placeholderMemories(MIN_CARDS - cards.length, cards.length)];
+};
+
+/**
+ * Loads `public/memories/memories.json`. A missing or broken manifest yields an empty list;
+ * {@link mergeMemories} fills the wall with placeholders so the scene works before the photos
+ * are added.
  */
 export const loadManifest = async (): Promise<Memory[]> => {
     try {
@@ -66,12 +87,12 @@ export const loadManifest = async (): Promise<Memory[]> => {
                 date: entry.date ?? '',
                 dateLabel: formatDate(entry.date ?? '')
             }));
-        if (memories.length === 0) {
-            return placeholderMemories();
+        if (memories.length > MAX_CARDS) {
+            console.warn(`[memories] memories.json has ${memories.length} entries; only the first ${MAX_CARDS} fit`);
         }
         return memories;
     } catch (error) {
         console.warn('[memories] using placeholders:', error);
-        return placeholderMemories();
+        return [];
     }
 };

@@ -168,6 +168,9 @@ export class Polaroid {
 
     private lift = 0;
 
+    /** Grid-fit scale from the wall; the hover lift multiplies it. */
+    private readonly scale: number;
+
     private readonly photoMaterial: StandardMaterial;
 
     private readonly frameMaterial: StandardMaterial;
@@ -177,6 +180,7 @@ export class Polaroid {
     constructor(device: GraphicsDevice, memory: Memory, index: number, scale: number) {
         this.memory = memory;
         this.index = index;
+        this.scale = scale;
         this.width = POLAROID_W * scale;
         this.height = POLAROID_H * scale;
 
@@ -273,15 +277,25 @@ export class Polaroid {
         }
 
         const target = this.hovered ? 1 : 0;
+        if (this.lift === target) {
+            return;
+        }
         this.lift += (target - this.lift) * Math.min(1, dt * 12);
-        const s = 1 + this.lift * 0.06;
+        if (Math.abs(target - this.lift) < 1e-3) {
+            this.lift = target;
+        }
+        const s = this.scale * (1 + this.lift * 0.06);
         this.card.setLocalPosition(0, 0, this.lift * 0.07);
         this.card.setLocalScale(s, s, s);
     }
 
+    /** Frees the textures and materials and removes the card from the scene. */
     destroy() {
         this.photoTexture?.destroy();
+        this.photoTexture = null;
         this.frameMaterial.diffuseMap?.destroy();
+        this.frameMaterial.destroy();
+        this.photoMaterial.destroy();
         this.root.destroy();
     }
 }

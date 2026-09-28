@@ -54,7 +54,12 @@ export const TILE = {
     chestSide: 32,
     chestTop: 33,
     carpet: 34,
-    white: 35
+    white: 35,
+    cakeSide: 36,
+    cakeTop: 37,
+    cakeSponge: 38,
+    cakeSideRim: 39,
+    cakeRim: 40
 } as const;
 
 type RGBA = [number, number, number, number];
@@ -95,6 +100,10 @@ const STEM = rgb(64, 130, 48);
 const FRAME = rgb(46, 40, 34);
 const GOLD = rgb(255, 214, 110);
 const GOLD_BRIGHT = rgb(255, 242, 190);
+const CREAM = rgb(250, 240, 222);
+const CREAM_SHADE = rgb(232, 214, 186);
+const SPONGE = rgb(226, 178, 96);
+const SPONGE_DARK = rgb(196, 146, 72);
 
 /** A vertical stem with a couple of leaves. Shared by all the flower tiles. */
 const stem = (x: number, y: number, top: number): RGBA | null => {
@@ -361,7 +370,33 @@ const PAINTERS: Record<number, Painter> = {
         const c = weave ? rgb(214, 108, 150) : rgb(236, 138, 176);
         return vary(c, 0.05, r);
     },
-    [TILE.white]: () => rgb(255, 255, 255)
+    [TILE.white]: () => rgb(255, 255, 255),
+    // the birthday cake: a smooth buttercream shell over a golden sponge (see scene/birthday-cake.ts)
+    [TILE.cakeSide]: (_x, y, r) => vary(y === 15 ? CREAM_SHADE : CREAM, 0.02, r),
+    [TILE.cakeTop]: (_x, _y, r) => vary(CREAM, 0.02, r),
+    [TILE.cakeSponge]: (x, y, r) => {
+        // the cut face: airy sponge with a cream filling line through the middle
+        if (y === 7 || y === 8) {
+            return vary(CREAM, 0.02, r);
+        }
+        const crumb = hash2(x >> 1, y >> 1, 21) > 0.7;
+        return vary(crumb ? SPONGE_DARK : SPONGE, 0.05, r);
+    },
+    // the top layer's outer ring: a piped pink-and-white ridge along the top edge of the side and
+    // one pink rosette on each top face
+    [TILE.cakeSideRim]: (x, y, r) => {
+        if (y <= 2) {
+            return vary((x >> 2) % 2 === 0 ? PINK : rgb(255, 255, 255), 0.03, r);
+        }
+        return vary(y === 15 ? CREAM_SHADE : CREAM, 0.02, r);
+    },
+    [TILE.cakeRim]: (x, y, r) => {
+        const d = Math.abs(x - 7.5) + Math.abs(y - 7.5);
+        if (d < 4.5) {
+            return vary(d < 2 ? PINK : PINK_DEEP, 0.03, r);
+        }
+        return vary(CREAM, 0.02, r);
+    }
 };
 
 /** Draws the whole atlas into a canvas. Exported for debugging. */

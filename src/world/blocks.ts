@@ -36,7 +36,10 @@ export const B = {
     Chest: 28,
     Carpet: 29,
     Sign: 30,
-    Path: 31
+    Path: 31,
+    CakeCream: 32,
+    CakeRim: 33,
+    CakeSponge: 34
 } as const;
 
 export type BlockId = number;
@@ -262,5 +265,9 @@ BLOCKS[B.Carpet] = {
     box: [0, 0, 0, 16, 1, 16]
 };
 BLOCKS[B.Sign] = cube('sign letter', TILE.white, { solid: false });
+// cake voxels live only in the small grid of scene/birthday-cake.ts, never in the world grid
+BLOCKS[B.CakeCream] = cubeTBS('cake frosting', TILE.cakeTop, TILE.cakeSponge, TILE.cakeSide, { solid: false });
+BLOCKS[B.CakeRim] = cubeTBS('cake piped rim', TILE.cakeRim, TILE.cakeSponge, TILE.cakeSideRim, { solid: false });
+BLOCKS[B.CakeSponge] = cube('cake sponge', TILE.cakeSponge, { solid: false });
 
 export const blockDef = (id: BlockId): BlockDef => BLOCKS[id] ?? air;

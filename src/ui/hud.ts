@@ -8,8 +8,8 @@ export type Hud = {
     showMemory(memory: Memory, index: number, total: number): void;
     setMusic(enabled: boolean, available: boolean): void;
     toast(text: string, ms?: number): void;
-    onStart(fn: () => void): void;
     onResume(fn: () => void): void;
+    onToMenu(fn: () => void): void;
     onClose(fn: () => void): void;
     onPrev(fn: () => void): void;
     onNext(fn: () => void): void;
@@ -22,23 +22,12 @@ const TEMPLATE = `
     <div class="hint hidden" data-hint><kbd>M</kbd> <span data-music>música</span></div>
     <div class="toast" data-toast></div>
 
-    <div class="overlay intro" data-intro>
-        <div class="card">
-            <h1>Para Andrea <span class="heart">❤</span></h1>
-            <p class="sub">Un pequeño mundo hecho para ti.<br />Sigue el camino de piedra…</p>
-            <button class="btn" data-start>Comenzar</button>
-            <p class="controls">
-                <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> caminar &nbsp;·&nbsp; ratón mirar &nbsp;·&nbsp;
-                <kbd>Espacio</kbd> saltar &nbsp;·&nbsp; <kbd>Esc</kbd> pausa
-            </p>
-        </div>
-    </div>
-
     <div class="overlay pause hidden-soft" data-pause>
-        <div class="card">
-            <h1>Pausa</h1>
-            <p class="sub">Haz clic para continuar</p>
-        </div>
+        <h2 class="screen-title">Juego en pausa</h2>
+        <nav class="menu-buttons">
+            <button class="mc-btn wide" data-resume>Volver al juego</button>
+            <button class="mc-btn wide" data-to-menu>Salir al menú</button>
+        </nav>
     </div>
 
     <div class="lightbox hidden-soft" data-lightbox>
@@ -70,7 +59,6 @@ export const createHud = (): Hud => {
     const hint = q('[data-hint]');
     const musicLabel = q('[data-music]');
     const toastEl = q('[data-toast]');
-    const intro = q('[data-intro]');
     const pause = q('[data-pause]');
     const lightbox = q('[data-lightbox]');
     const photo = q<HTMLImageElement>('[data-photo]');
@@ -79,16 +67,16 @@ export const createHud = (): Hud => {
     const counter = q('[data-counter]');
 
     const handlers = {
-        start: [] as (() => void)[],
         resume: [] as (() => void)[],
+        toMenu: [] as (() => void)[],
         close: [] as (() => void)[],
         prev: [] as (() => void)[],
         next: [] as (() => void)[]
     };
     const fire = (key: keyof typeof handlers) => handlers[key].forEach((fn) => fn());
 
-    q('[data-start]').addEventListener('click', () => fire('start'));
-    pause.addEventListener('click', () => fire('resume'));
+    q('[data-resume]').addEventListener('click', () => fire('resume'));
+    q('[data-to-menu]').addEventListener('click', () => fire('toMenu'));
     q('[data-close]').addEventListener('click', () => fire('close'));
     q('[data-prev]').addEventListener('click', () => fire('prev'));
     q('[data-next]').addEventListener('click', () => fire('next'));
@@ -102,11 +90,10 @@ export const createHud = (): Hud => {
 
     return {
         setState(state) {
-            intro.classList.toggle('hidden-soft', state !== 'intro');
             pause.classList.toggle('hidden-soft', state !== 'paused');
             lightbox.classList.toggle('hidden-soft', state !== 'viewing');
             crosshair.classList.toggle('hidden', state !== 'playing');
-            hint.classList.toggle('hidden', state === 'intro');
+            hint.classList.toggle('hidden', state === 'menu');
             if (state !== 'playing') {
                 prompt.classList.remove('visible');
             }
@@ -134,8 +121,8 @@ export const createHud = (): Hud => {
             window.clearTimeout(toastTimer);
             toastTimer = window.setTimeout(() => toastEl.classList.remove('visible'), ms);
         },
-        onStart: (fn) => handlers.start.push(fn),
         onResume: (fn) => handlers.resume.push(fn),
+        onToMenu: (fn) => handlers.toMenu.push(fn),
         onClose: (fn) => handlers.close.push(fn),
         onPrev: (fn) => handlers.prev.push(fn),
         onNext: (fn) => handlers.next.push(fn)

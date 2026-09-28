@@ -35,10 +35,21 @@ const installMouseGuard = (canvas: HTMLCanvasElement) => {
     );
 };
 
+/** The camera's resting place inside the capsule, in first person. */
+export const EYE_HEIGHT = 0.7;
+
 export type Player = {
     entity: Entity;
     camera: Entity;
     controller: FirstPersonController;
+    /** The look direction the controller steers by, in degrees. Returns a shared object. */
+    getLook(): { readonly pitch: number; readonly yaw: number };
+    setLook(pitch: number, yaw: number): void;
+    /**
+     * Turns keyboard, mouse and gamepad steering on or off. While off, the controller no longer
+     * owns the camera rotation, so the menu camera can move it freely.
+     */
+    setInputEnabled(enabled: boolean): void;
     /** Horizontal speed in units per second, read from the rigid body. */
     speed(): number;
     grounded(): boolean;
@@ -70,7 +81,7 @@ export const createPlayer = (app: AppBase, position: Vec3, yaw: number): Player 
 
     const camera = new Entity('camera');
     camera.addComponent('camera', { fov: 75, nearClip: 0.1, farClip: 160 });
-    camera.setLocalPosition(0, 0.7, 0);
+    camera.setLocalPosition(0, EYE_HEIGHT, 0);
     camera.setLocalEulerAngles(0, yaw, 0);
     entity.addChild(camera);
 
@@ -98,20 +109,49 @@ export const createPlayer = (app: AppBase, position: Vec3, yaw: number): Player 
         originalUpdate(dt);
     };
 
-    // the controller keeps its own yaw/pitch state; seed it with the spawn direction
-    (controller as unknown as { _angles: Vec3 })._angles.set(0, yaw, 0);
+    // the controller keeps its own yaw/pitch/grounded/jump state in private fields
+    const internals = controller as unknown as { _angles: Vec3; _grounded: boolean; _jumping: boolean };
+    const angles = internals._angles;
+    // seed the look with the spawn direction
+    angles.set(0, yaw, 0);
 
     const velocity = new Vec3();
+    const look = { pitch: 0, yaw: 0 };
     return {
         entity,
         camera,
         controller,
+        getLook() {
+            look.pitch = angles.x;
+            look.yaw = angles.y;
+            return look;
+        },
+        setLook(pitch, lookYaw) {
+            angles.set(pitch, lookYaw, 0);
+            camera.setLocalEulerAngles(pitch, lookYaw, 0);
+        },
+        setInputEnabled(enabled) {
+            if (enabled === controller.enabled) {
+                return;
+            }
+            if (enabled) {
+                // a zero-length step drains the input buffered while disabled (mouse travel,
+                // keys typed into text fields) without turning or moving anything; the jump is
+                // an impulse rather than dt-scaled, so it is muted for this one step
+                const jumpForce = controller.jumpForce;
+                controller.jumpForce = 0;
+                originalUpdate(0);
+                controller.jumpForce = jumpForce;
+                internals._jumping = false;
+            }
+            controller.enabled = enabled;
+        },
         speed() {
             velocity.copy(entity.rigidbody!.linearVelocity);
             return Math.hypot(velocity.x, velocity.z);
         },
         grounded() {
-            return (controller as unknown as { _grounded: boolean })._grounded;
+            return internals._grounded;
         }
     };
 };

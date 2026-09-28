@@ -56,6 +56,8 @@ export type HouseInfo = {
     /** Where the fairy-light string runs, in world units. */
     fairyLights: { from: Vec3; to: Vec3 };
     furnace: Vec3;
+    /** Where the desk stands: on the carpet, at the centre of the room (bottom centre). */
+    deskSpot: Vec3;
     ridgeY: number;
 };
 
@@ -191,6 +193,8 @@ export const buildHouse = (grid: VoxelGrid): HouseInfo => {
 
     return {
         lights,
+        // the carpet is one sixteenth thick
+        deskSpot: new Vec3(HOUSE.centerX, inY + 1 / 16, HOUSE.centerZ),
         photoWall: {
             minX: x0 + 1.35,
             maxX: x1 - 0.35,

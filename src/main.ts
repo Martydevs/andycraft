@@ -3,14 +3,24 @@ import { Color, Vec3 } from 'playcanvas';
 import { createApp, loadAmmo } from './app';
 import { createAudio, createFootsteps } from './audio/audio';
 import { createGameState } from './game-state';
-import { createInteraction } from './memories/interact';
-import { loadManifest } from './memories/manifest';
-import { PhotoWall } from './memories/photo-wall';
+import { loadManifest, MAX_CARDS } from './memories/manifest';
+import { createMemories } from './memories/memories';
+import { createSessionStore } from './memories/uploads';
+import { createAvatar } from './player/avatar';
 import { createPlayer } from './player/controller';
+import { loadSkins } from './player/skins';
+import { createViews } from './player/view';
+import { CAKE_HEIGHT, createBirthdayCake } from './scene/birthday-cake';
+import { createDesk } from './scene/desk';
 import { setupLighting } from './scene/lighting';
 import { createLoveSign } from './scene/love-sign';
-import { createEmbers, createHeartParticles, createMeadowParticles } from './scene/particles';
+import { createMenuCamera } from './scene/menu-camera';
+import { createCakeSparkles, createEmbers, createHeartParticles, createMeadowParticles } from './scene/particles';
+import { createQuality, loadQualityLevel } from './scene/quality';
 import { createHud } from './ui/hud';
+import type { MenuScreen } from './ui/menu';
+import { createMenu } from './ui/menu';
+import { isBirthday } from './ui/splashes';
 import { createBlockMaterials } from './world/atlas';
 import { buildColliders } from './world/colliders';
 import { buildHouse, HOUSE, isInsideHouse } from './world/house';
@@ -25,6 +35,7 @@ await loadAmmo();
 const canvas = document.getElementById('application-canvas') as HTMLCanvasElement;
 const app = await createApp(canvas);
 const device = app.graphicsDevice;
+const params = new URLSearchParams(location.search);
 
 const hud = createHud();
 const state = createGameState(app, canvas);
@@ -44,7 +55,10 @@ const colliders = buildColliders(terrain.grid);
 app.root.addChild(colliders.root);
 
 const player = createPlayer(app, WORLD.spawn, WORLD.spawnYaw);
+// the game opens on the title screen: the menu camera owns the view until she presses Jugar
+player.setInputEnabled(false);
 const lighting = setupLighting(app, player.camera);
+const quality = createQuality(app, lighting, loadQualityLevel());
 
 const lanternLights = terrain.lanterns.map((position) => ({
     position,
@@ -61,19 +75,37 @@ createHeartParticles(app, sign.center, sign.width);
 createEmbers(app, house.furnace);
 createMeadowParticles(app, WORLD.ground, HOUSE.z0 - 3, HOUSE.z1 + 3, WORLD.size / 2);
 
+// a desk in the middle of the room; on her birthday a cake waits on it with sparkles, the cut
+// slice towards the door (`?cake` forces it)
+const desk = createDesk(app, materials, house.deskSpot);
+if (isBirthday() || params.has('cake')) {
+    createBirthdayCake(app, materials, desk.top);
+    createCakeSparkles(app, desk.top, CAKE_HEIGHT);
+}
+
+// ---- avatar and views -------------------------------------------------------------------------
+
+const skins = await loadSkins();
+let skinIndex = Math.max(0, Math.min(skins.length - 1, Number(params.get('skin') ?? 1) - 1 || 0));
+const avatar = createAvatar(app, skins[skinIndex]);
+// the capsule's centre is 0.9 above its bottom
+avatar.root.setLocalPosition(0, -0.9, 0);
+player.entity.addChild(avatar.root);
+const views = createViews(app, player, avatar);
+
 // ---- memories -------------------------------------------------------------------------------
 
-const memories = await loadManifest();
+const manifest = await loadManifest();
 await Promise.race([document.fonts.load("500 34px 'Caveat'"), new Promise((r) => setTimeout(r, 2500))]);
-const wall = new PhotoWall(app, house.photoWall, memories);
 let viewing = -1;
 
 const showMemory = (index: number) => {
-    viewing = (index + memories.length) % memories.length;
-    hud.showMemory(memories[viewing], viewing, memories.length);
+    const list = memories.list;
+    viewing = (index + list.length) % list.length;
+    hud.showMemory(list[viewing], viewing, list.length);
 };
 
-const interaction = createInteraction(player.camera, canvas, wall, {
+const memories = createMemories(app, house.photoWall, manifest, player.camera, canvas, {
     active: () => state.state === 'playing' && document.pointerLockElement === canvas,
     onHover: (index) => {
         hud.setHover(index >= 0);
@@ -87,23 +119,92 @@ const interaction = createInteraction(player.camera, canvas, wall, {
         state.openViewer();
     }
 });
+const store = createSessionStore(() => MAX_CARDS - manifest.length);
 
-// ---- interface and state ----------------------------------------------------------------------
+// ---- title menu -------------------------------------------------------------------------------
 
-hud.setState(state.state);
-hud.setMusic(audio.musicEnabled, audio.musicAvailable);
-state.on((next) => {
-    hud.setState(next);
-    if (next !== 'playing') {
-        hud.setHover(false);
-    }
+const menu = createMenu(store);
+const feet = new Vec3();
+const menuCamera = createMenuCamera(app, player.camera, {
+    center: new Vec3(HOUSE.centerX, WORLD.ground, HOUSE.centerZ),
+    lookAt: new Vec3(HOUSE.centerX, house.ridgeY + 1.5, HOUSE.centerZ),
+    radius: 29,
+    height: 12,
+    lap: 150,
+    yawOffset: 26,
+    avatarFeet: () => feet.copy(avatar.root.getPosition()),
+    ignore: player.entity
 });
-hud.onStart(() => {
+menuCamera.snap();
+
+/** Extra turn of the avatar on the picker screen, in degrees. */
+let avatarSpin = 0;
+let lastDrag = -Infinity;
+let clock = 0;
+
+const showSkin = () => menu.setSkin(skins[skinIndex].name, skinIndex, skins.length);
+showSkin();
+
+menu.onButton(() => {
+    audio.unlock();
+    audio.click();
+});
+menu.onScreen((screen: MenuScreen) => {
+    menuCamera.setShot(screen === 'avatar' ? 'avatar' : 'orbit');
+    avatarSpin = 0;
+});
+menu.onSkinStep((step) => {
+    skinIndex = (skinIndex + step + skins.length) % skins.length;
+    avatar.setSkin(skins[skinIndex]);
+    showSkin();
+});
+menu.onAvatarDrag((dx) => {
+    avatarSpin += dx * 0.6;
+    lastDrag = clock;
+});
+menu.onPhotosChanged(() => memories.rebuild(store.memories()));
+menu.setQuality(quality.level);
+menu.onQuality((level) => quality.set(level));
+menu.onPlay(() => {
     audio.start();
     state.start();
     window.setTimeout(() => hud.setMusic(audio.musicEnabled, audio.musicAvailable), 1500);
 });
+menu.onQuit(() => {
+    audio.fadeOut();
+    // browsers only let a script close a tab it opened; otherwise say goodbye instead
+    window.close();
+    window.setTimeout(() => menu.showScreen('goodbye'), 150);
+});
+
+// ---- interface and state ----------------------------------------------------------------------
+
+let shownControls = false;
+
+hud.setState(state.state);
+hud.setMusic(audio.musicEnabled, audio.musicAvailable);
+state.on((next, prev) => {
+    hud.setState(next);
+    if (next !== 'playing') {
+        hud.setHover(false);
+    }
+    // the engine controller's jump is an impulse, not scaled by dt, so it must not run while the
+    // pause overlay or the lightbox is up either
+    player.setInputEnabled(next === 'playing');
+    if (next === 'menu') {
+        menu.setVisible(true);
+        menuCamera.enter();
+    } else if (prev === 'menu') {
+        menu.setVisible(false);
+        menuCamera.leave();
+        if (!shownControls) {
+            shownControls = true;
+            hud.toast('WASD caminar · ratón mirar · Espacio saltar · F5 cámara · Esc pausa', 6000);
+        }
+    }
+});
 hud.onResume(() => state.resume());
+hud.onToMenu(() => state.toMenu());
 hud.onClose(() => state.closeViewer());
 hud.onPrev(() => showMemory(viewing - 1));
 hud.onNext(() => showMemory(viewing + 1));
@@ -119,7 +220,13 @@ window.addEventListener('keydown', (event) => {
         }
         return;
     }
-    if (event.code === 'KeyM' && state.state !== 'intro') {
+    if (event.code === 'F5' && state.state === 'playing') {
+        // the camera key, not a page reload
+        event.preventDefault();
+        views.cycle();
+        return;
+    }
+    if (event.code === 'KeyM' && state.state !== 'menu') {
         const enabled = audio.toggleMusic();
         hud.setMusic(enabled, audio.musicAvailable);
         hud.toast(
@@ -132,59 +239,109 @@ const footsteps = createFootsteps(player, audio, (x, z) =>
     x >= HOUSE.x0 + 1 && x <= HOUSE.x1 && z >= HOUSE.z0 + 1 && z <= HOUSE.z1 ? 'wood' : 'grass'
 );
 
+/** Set by `?shot=` for gameplay views: the camera stays where the preset put it. */
+let fixedShot = false;
+
 app.on('update', (dt) => {
+    clock += dt;
     updateSway(dt);
     updateLights(dt);
     fairyLights.update(dt);
     sign.update(dt);
-    wall.update(dt);
+    memories.wall.update(dt);
+
+    const look = player.getLook();
+    if (state.state === 'menu' && !fixedShot) {
+        avatar.root.enabled = true;
+        if (menu.screen === 'avatar') {
+            // a slow turn on the picker, paused for a moment after she drags
+            if (clock - lastDrag > 2.5) {
+                avatarSpin += dt * 18;
+            }
+            avatar.update(dt, 0, 225 + avatarSpin, 0);
+        } else {
+            avatar.update(dt, 0, look.yaw, look.pitch * 0.3);
+        }
+        menuCamera.update(dt);
+        return;
+    }
+
+    if (state.state === 'playing' || fixedShot) {
+        views.update(dt);
+        avatar.update(dt, player.speed(), look.yaw, look.pitch);
+    }
+    // still blending out of the menu for the first second of play
+    menuCamera.update(dt);
     if (state.state !== 'playing') {
         return;
     }
-    interaction.update();
+    memories.interaction.update();
     footsteps(dt);
     if (isInsideHouse(player.entity.getPosition())) {
-        wall.develop();
+        memories.develop();
     }
 });
 
-// photos load only now that the world is up
-void wall.loadPhotos();
-
 // ---- debugging helpers ------------------------------------------------------------------------
 
-const params = new URLSearchParams(location.search);
 if (params.has('stats')) {
     console.info(
-        `[romanticraft] world draw calls: ${world.drawCalls}, collider boxes: ${colliders.boxCount}, ` +
-            `polaroids: ${wall.polaroids.length}`
+        `[andycraft] world draw calls: ${world.drawCalls}, collider boxes: ${colliders.boxCount}, ` +
+            `polaroids: ${memories.wall.polaroids.length}`
     );
-    window.setInterval(() => console.info(`[romanticraft] draw calls: ${app.stats.drawCalls.total}`), 3000);
+    window.setInterval(() => console.info(`[andycraft] draw calls: ${app.stats.drawCalls.total}`), 3000);
 }
 
 /**
- * `?shot=spawn|door|wall` places the camera at a preset view with the HUD hidden and the game
- * running, for headless screenshots while tuning the look.
+ * `?shot=` for screenshots while tuning the look:
+ *
+ * - `spawn|path|door|wall|room|sign|third`: a fixed gameplay view with the HUD and menu hidden
+ *   (`third` is the F5 view from behind at the spawn).
+ * - `menu|photos|avatar`: that menu screen over the live world (`&skin=1..n` picks the skin).
  */
 const shot = params.get('shot');
 if (shot) {
-    const poses: Record<string, { position: Vec3; yaw: number; pitch: number }> = {
-        spawn: { position: WORLD.spawn, yaw: 0, pitch: 2 },
-        path: { position: new Vec3(2.5, WORLD.ground, 18), yaw: -8, pitch: 0 },
-        door: { position: new Vec3(HOUSE.centerX, WORLD.ground, HOUSE.z1 + 2.5), yaw: 0, pitch: 0 },
-        wall: { position: new Vec3(HOUSE.centerX, WORLD.ground, HOUSE.z0 + 5), yaw: 0, pitch: -2 },
-        room: { position: new Vec3(HOUSE.x1 - 0.8, WORLD.ground, HOUSE.z1 - 0.6), yaw: 45, pitch: -8 },
-        sign: { position: new Vec3(HOUSE.centerX + 6, WORLD.ground, 14), yaw: -20, pitch: 28 }
-    };
-    const pose = poses[shot] ?? poses.spawn;
-    document.querySelector('.hud')?.remove();
-    player.entity.rigidbody!.teleport(pose.position.x, pose.position.y + 0.95, pose.position.z);
-    (player.controller as unknown as { _angles: Vec3 })._angles.set(pose.pitch, pose.yaw, 0);
-    player.camera.setLocalEulerAngles(pose.pitch, pose.yaw, 0);
-    app.timeScale = 1;
-    if (shot === 'wall' || shot === 'room') {
-        wall.develop();
-        wall.update(60);
+    const menuScreens: Record<string, MenuScreen> = { menu: 'title', photos: 'photos', avatar: 'avatar' };
+    if (menuScreens[shot]) {
+        menu.showScreen(menuScreens[shot]);
+        // hold the avatar still at a chosen turn (`&turn=degrees`) for comparable shots
+        avatarSpin = Number(params.get('turn') ?? 0);
+        lastDrag = Infinity;
+        menuCamera.snap();
+    } else {
+        const poses: Record<string, { position: Vec3; yaw: number; pitch: number }> = {
+            spawn: { position: WORLD.spawn, yaw: 0, pitch: 2 },
+            path: { position: new Vec3(2.5, WORLD.ground, 18), yaw: -8, pitch: 0 },
+            door: { position: new Vec3(HOUSE.centerX, WORLD.ground, HOUSE.z1 + 2.5), yaw: 0, pitch: 0 },
+            wall: { position: new Vec3(HOUSE.centerX, WORLD.ground, HOUSE.z0 + 5), yaw: 0, pitch: -2 },
+            room: { position: new Vec3(HOUSE.x1 - 0.8, WORLD.ground, HOUSE.z1 - 0.6), yaw: 45, pitch: -8 },
+            sign: { position: new Vec3(HOUSE.centerX + 6, WORLD.ground, 14), yaw: -20, pitch: 28 },
+            third: { position: WORLD.spawn, yaw: 0, pitch: -8 }
+        };
+        const pose = poses[shot] ?? poses.spawn;
+        fixedShot = true;
+        document.querySelector('.hud')?.remove();
+        document.querySelector('.menu')?.remove();
+        menuCamera.leave(0.001);
+        player.entity.rigidbody!.teleport(pose.position.x, pose.position.y + 0.95, pose.position.z);
+        player.setLook(pose.pitch, pose.yaw);
+        if (shot === 'third') {
+            views.cycle();
+        }
+        if (shot === 'wall' || shot === 'room') {
+            memories.develop();
+            memories.wall.update(60);
+        }
     }
-    (window as unknown as { __rc: unknown }).__rc = { app, lighting, player, wall };
+    (window as unknown as { __rc: unknown }).__rc = {
+        app,
+        lighting,
+        player,
+        memories,
+        menu,
+        menuCamera,
+        state,
+        avatar,
+        views
+    };
 }
