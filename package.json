@@ -16,6 +16,7 @@
         "typecheck": "tsc --noEmit"
     },
     "dependencies": {
+        "@neondatabase/neon-js": "^0.9.0-beta",
         "playcanvas": "^2.22.0"
     },
     "devDependencies": {
