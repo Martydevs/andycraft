@@ -5,7 +5,7 @@ import { createAudio, createFootsteps } from './audio/audio';
 import { createGameState } from './game-state';
 import { loadManifest } from './memories/manifest';
 import { createMemories } from './memories/memories';
-import { loadNeonMemories } from './memories/neon-memories';
+import { createNeonMemoryService } from './memories/neon-memories';
 import { createAvatar } from './player/avatar';
 import { createPlayer } from './player/controller';
 import { loadSkins } from './player/skins';
@@ -41,7 +41,11 @@ const orientation = createOrientationGuard();
 const pwa = createPwa();
 const holiday = createHolidayState(params);
 // mount the first-open present cover immediately so the 3D world loads seamlessly behind it
-const giftCover = createGiftCover({ initialOpen: holiday.shouldShowGift, inputMode: inputMode.mode });
+const giftCover = createGiftCover({
+    initialOpen: holiday.shouldShowGift,
+    inputMode: inputMode.mode,
+    unlocked: holiday.giftUnlocked
+});
 
 await loadAmmo();
 
@@ -52,6 +56,10 @@ const device = app.graphicsDevice;
 const hud = createHud();
 const state = createGameState(app, canvas, { isTouchMode: () => inputMode.isTouch });
 const audio = createAudio();
+
+giftCover.onUnlock(() => {
+    holiday.markGiftUnlocked();
+});
 
 giftCover.onUnwrap(() => {
     audio.unlock();
@@ -113,30 +121,81 @@ const views = createViews(app, player, avatar);
 
 // ---- memories -------------------------------------------------------------------------------
 
-const [manifest, neonMemories] = await Promise.all([loadManifest(), loadNeonMemories()]);
+const neonService = createNeonMemoryService();
+const [manifest, initialNeonRows] = await Promise.all([loadManifest(), neonService.fetchMetadata()]);
 await Promise.race([document.fonts.load("500 34px 'Caveat'"), new Promise((r) => setTimeout(r, 2500))]);
 let viewing = -1;
+let viewingPhotoId: string | null = null;
+let captionSaveSeq = 0;
 
-const showMemory = (index: number) => {
+const showMemory = (index: number, options?: { preserveInput?: boolean }) => {
     const list = memories.list;
+    if (list.length === 0) {
+        viewing = -1;
+        viewingPhotoId = null;
+        return;
+    }
     viewing = (index + list.length) % list.length;
-    hud.showMemory(list[viewing], viewing, list.length);
+    const memory = list[viewing];
+    viewingPhotoId = memory.photoId ?? null;
+    hud.showMemory(memory, viewing, list.length, {
+        editable: Boolean(memory.photoId) && neonService.configured,
+        preserveInput: options?.preserveInput
+    });
 };
 
-const memories = createMemories(app, house.photoWall, manifest, neonMemories, player.camera, canvas, {
-    active: () => state.state === 'playing' && (inputMode.isTouch || document.pointerLockElement === canvas),
-    onHover: (index) => {
-        hud.setHover(index >= 0);
-        if (index >= 0) {
-            audio.tick();
+const memories = createMemories(
+    app,
+    house.photoWall,
+    manifest,
+    initialNeonRows ?? [],
+    player.camera,
+    canvas,
+    {
+        active: () => state.state === 'playing' && (inputMode.isTouch || document.pointerLockElement === canvas),
+        onHover: (index) => {
+            hud.setHover(index >= 0);
+            if (index >= 0) {
+                audio.tick();
+            }
+        },
+        onClick: (index) => {
+            showMemory(index);
+            audio.chime();
+            state.openViewer();
         }
     },
-    onClick: (index) => {
-        showMemory(index);
-        audio.chime();
-        state.openViewer();
+    {
+        neon: neonService,
+        isEditing: () => hud.isEditingCaption(),
+        onSync: (event) => {
+            let notifiedDeletion = false;
+            if (state.state === 'viewing') {
+                if (viewingPhotoId) {
+                    const nextIndex = memories.list.findIndex((memory) => memory.photoId === viewingPhotoId);
+                    if (nextIndex >= 0) {
+                        showMemory(nextIndex, { preserveInput: true });
+                    } else {
+                        notifiedDeletion = true;
+                        hud.toast('Esta foto fue eliminada de la pared');
+                        if (memories.list.length > 0) {
+                            showMemory(Math.min(Math.max(viewing, 0), memories.list.length - 1));
+                        } else {
+                            state.closeViewer();
+                        }
+                    }
+                } else if (memories.list.length > 0) {
+                    showMemory(Math.min(Math.max(viewing, 0), memories.list.length - 1));
+                } else {
+                    state.closeViewer();
+                }
+            }
+            if (!notifiedDeletion && event.kind === 'structure' && (event.added > 0 || event.removed > 0)) {
+                hud.toast('Pared de recuerdos actualizada');
+            }
+        }
     }
-});
+);
 
 // ---- title menu -------------------------------------------------------------------------------
 
@@ -242,6 +301,10 @@ state.on((next, prev) => {
     if (next !== 'playing') {
         hud.setHover(false);
     }
+    if (prev === 'viewing' && next !== 'viewing') {
+        viewingPhotoId = null;
+        memories.flushPendingSync();
+    }
     // the engine controller's jump is an impulse, not scaled by dt, so it must not run while the
     // pause overlay or the lightbox is up either
     player.setInputEnabled(next === 'playing');
@@ -287,8 +350,50 @@ hud.onMusicToggle(() => {
         toggleMusic();
     }
 });
+hud.onCaptionSave((nextCaption) => {
+    const current = memories.list[viewing];
+    const photoId = current?.photoId;
+    if (!photoId || !neonService.configured) {
+        return;
+    }
+    const previousCaption = current.photoCaption ?? '';
+    const seq = ++captionSaveSeq;
+    hud.setCaptionSaving(true);
+    hud.setCaptionStatus('Guardando…', 'saving');
+
+    void memories
+        .saveCaption(photoId, nextCaption)
+        .then((updated) => {
+            if (viewingPhotoId === photoId && seq === captionSaveSeq) {
+                hud.setCaptionSaving(false);
+                hud.setCaptionValue(updated.photoCaption ?? '', { saved: true });
+                hud.setCaptionStatus('Guardado ✓', 'saved', 2200);
+            }
+        })
+        .catch((error) => {
+            console.warn(`[memories] could not save caption for ${photoId}:`, error);
+            if (viewingPhotoId === photoId && seq === captionSaveSeq) {
+                hud.setCaptionSaving(false);
+                hud.setCaptionValue(previousCaption, { saved: true });
+                hud.setCaptionStatus('Error al guardar', 'error', 3500);
+            }
+            hud.toast('No se pudo guardar el texto. Se restauró el valor anterior.');
+        });
+});
+hud.onCaptionEditEnd(() => {
+    memories.flushPendingSync();
+});
 
 window.addEventListener('keydown', (event) => {
+    const target = event.target;
+    if (
+        hud.isEditingCaption() ||
+        target instanceof HTMLInputElement ||
+        target instanceof HTMLTextAreaElement ||
+        (target instanceof HTMLElement && target.isContentEditable)
+    ) {
+        return;
+    }
     if (state.state === 'viewing') {
         if (event.code === 'Escape') {
             state.closeViewer();
@@ -375,6 +480,9 @@ if (params.has('stats')) {
  * - `menu|avatar`: that menu screen over the live world (`&skin=1..n` picks the skin).
  */
 const shot = params.get('shot');
+if (!shot) {
+    memories.startSync();
+}
 if (shot) {
     const menuScreens: Record<string, MenuScreen> = {
         menu: 'title',

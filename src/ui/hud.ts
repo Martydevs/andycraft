@@ -1,9 +1,17 @@
 import type { GameState } from '../game-state';
 import type { Memory } from '../memories/manifest';
+import { CAPTION_MAX } from '../memories/manifest';
 
 import type { InputMode } from './input-mode';
 
 const SWIPE_MIN_X = 45;
+
+export type CaptionStatusState = '' | 'saving' | 'saved' | 'error';
+
+export type ShowMemoryOptions = {
+    editable?: boolean;
+    preserveInput?: boolean;
+};
 
 export type Hud = {
     setState(state: GameState): void;
@@ -12,7 +20,11 @@ export type Hud = {
     setHover(hovering: boolean): void;
     /** Updates the virtual left joystick visual; negative coordinates hide it. */
     setJoystick(bx: number, by: number, sx: number, sy: number): void;
-    showMemory(memory: Memory, index: number, total: number): void;
+    showMemory(memory: Memory, index: number, total: number, options?: ShowMemoryOptions): void;
+    setCaptionSaving(saving: boolean): void;
+    setCaptionValue(caption: string, options?: { saved?: boolean }): void;
+    setCaptionStatus(text: string, state?: CaptionStatusState, autoClearMs?: number): void;
+    isEditingCaption(): boolean;
     setMusic(enabled: boolean, available: boolean): void;
     toast(text: string, ms?: number): void;
     onResume(fn: () => void): void;
@@ -25,6 +37,8 @@ export type Hud = {
     onPause(fn: () => void): void;
     onCameraToggle(fn: () => void): void;
     onMusicToggle(fn: () => void): void;
+    onCaptionSave(fn: (caption: string) => void): void;
+    onCaptionEditEnd(fn: () => void): void;
 };
 
 const TEMPLATE = `
@@ -83,6 +97,19 @@ const TEMPLATE = `
             <img alt="" data-photo />
             <figcaption>
                 <p class="caption" data-caption></p>
+                <div class="caption-editor hidden" data-caption-editor>
+                    <input
+                        type="text"
+                        class="caption-input"
+                        data-caption-input
+                        aria-label="Texto de la polaroid"
+                        placeholder="Escribe un texto…"
+                        enterkeyhint="done"
+                        autocomplete="off"
+                    />
+                    <button type="button" class="caption-save-btn hidden" data-caption-save>Guardar</button>
+                </div>
+                <p class="caption-status hidden" data-caption-status aria-live="polite"></p>
                 <p class="date" data-date></p>
             </figcaption>
         </figure>
@@ -116,8 +143,14 @@ export const createHud = (): Hud => {
     const closeBtn = q<HTMLButtonElement>('[data-close]');
     const photo = q<HTMLImageElement>('[data-photo]');
     const caption = q('[data-caption]');
+    const captionEditor = q('[data-caption-editor]');
+    const captionInput = q<HTMLInputElement>('[data-caption-input]');
+    const captionSaveBtn = q<HTMLButtonElement>('[data-caption-save]');
+    const captionStatus = q('[data-caption-status]');
     const date = q('[data-date]');
     const counter = q('[data-counter]');
+
+    captionInput.maxLength = CAPTION_MAX;
 
     const handlers = {
         resume: [] as (() => void)[],
@@ -129,9 +162,110 @@ export const createHud = (): Hud => {
         jump: [] as (() => void)[],
         pause: [] as (() => void)[],
         cameraToggle: [] as (() => void)[],
-        musicToggle: [] as (() => void)[]
+        musicToggle: [] as (() => void)[],
+        captionEditEnd: [] as (() => void)[]
     };
+    const captionSaveHandlers: ((nextCaption: string) => void)[] = [];
     const fire = (key: keyof typeof handlers) => handlers[key].forEach((fn) => fn());
+
+    const normalizeCaption = (raw: string) => raw.trim().slice(0, CAPTION_MAX);
+
+    let editable = false;
+    let savedCaption = '';
+    let savingCaption = false;
+    let cancelOnBlur = false;
+    let committedBeforeBlur = false;
+    let captionStatusTimer = 0;
+
+    const syncSaveVisibility = () => {
+        const dirty = normalizeCaption(captionInput.value) !== savedCaption;
+        captionSaveBtn.classList.toggle('hidden', !editable || savingCaption || !dirty);
+    };
+
+    const setCaptionStatus = (text: string, state: CaptionStatusState = '', autoClearMs?: number) => {
+        window.clearTimeout(captionStatusTimer);
+        captionStatus.textContent = text;
+        captionStatus.classList.remove('saving', 'saved', 'error');
+        if (state) {
+            captionStatus.classList.add(state);
+        }
+        if (autoClearMs && text) {
+            captionStatusTimer = window.setTimeout(() => {
+                captionStatus.textContent = '';
+                captionStatus.classList.remove('saving', 'saved', 'error');
+            }, autoClearMs);
+        }
+    };
+
+    const commitCaption = () => {
+        if (!editable || savingCaption) {
+            return;
+        }
+        const next = normalizeCaption(captionInput.value);
+        captionInput.value = next;
+        if (next === savedCaption) {
+            syncSaveVisibility();
+            return;
+        }
+        captionSaveBtn.classList.add('hidden');
+        for (const fn of captionSaveHandlers) {
+            fn(next);
+        }
+    };
+
+    captionInput.addEventListener('input', () => {
+        syncSaveVisibility();
+        if (captionStatus.classList.contains('saved') || captionStatus.classList.contains('error')) {
+            setCaptionStatus('');
+        }
+    });
+
+    captionInput.addEventListener('keydown', (event) => {
+        if (event.code === 'Escape' || event.key === 'Escape') {
+            event.preventDefault();
+            event.stopPropagation();
+            cancelOnBlur = true;
+            captionInput.value = savedCaption;
+            syncSaveVisibility();
+            setCaptionStatus('');
+            captionInput.blur();
+            return;
+        }
+        if (event.code === 'Enter' || event.key === 'Enter') {
+            event.preventDefault();
+            event.stopPropagation();
+            committedBeforeBlur = true;
+            commitCaption();
+            captionInput.blur();
+        }
+    });
+
+    captionInput.addEventListener('blur', () => {
+        if (cancelOnBlur) {
+            cancelOnBlur = false;
+        } else if (!committedBeforeBlur) {
+            commitCaption();
+        }
+        committedBeforeBlur = false;
+        fire('captionEditEnd');
+    });
+
+    captionSaveBtn.addEventListener('pointerdown', (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+    });
+
+    captionSaveBtn.addEventListener('click', (event) => {
+        event.stopPropagation();
+        committedBeforeBlur = true;
+        commitCaption();
+        if (document.activeElement === captionInput) {
+            captionInput.blur();
+        } else {
+            committedBeforeBlur = false;
+            fire('captionEditEnd');
+        }
+    });
 
     const setJoystick = (bx: number, by: number, sx: number, sy: number) => {
         if (bx < 0 || by < 0) {
@@ -180,9 +314,12 @@ export const createHud = (): Hud => {
     let swipeStartX = 0;
     let swipeStartY = 0;
     let suppressBackdropClick = false;
+    let pointerDownInEditor = false;
 
     lightbox.addEventListener('pointerdown', (event) => {
-        if ((event.target as HTMLElement).closest('button')) {
+        const target = event.target as HTMLElement;
+        pointerDownInEditor = Boolean(target.closest('[data-caption-editor]'));
+        if (pointerDownInEditor || target.closest('button')) {
             return;
         }
         swipeId = event.pointerId;
@@ -209,7 +346,9 @@ export const createHud = (): Hud => {
     });
 
     lightbox.addEventListener('click', (event) => {
-        if (suppressBackdropClick) {
+        const startedInEditor = pointerDownInEditor;
+        pointerDownInEditor = false;
+        if (suppressBackdropClick || startedInEditor) {
             return;
         }
         if (event.target === lightbox) {
@@ -230,6 +369,9 @@ export const createHud = (): Hud => {
                 prompt.classList.remove('visible');
                 setJoystick(-1, -1, -1, -1);
             }
+            if (state !== 'viewing' && document.activeElement === captionInput) {
+                captionInput.blur();
+            }
         },
         setInputMode(mode) {
             const touch = mode === 'touch';
@@ -241,15 +383,53 @@ export const createHud = (): Hud => {
             prompt.classList.toggle('visible', hovering);
         },
         setJoystick,
-        showMemory(memory, index, total) {
+        showMemory(memory, index, total, options) {
             photo.src = memory.url ?? PLACEHOLDER_IMG;
             photo.classList.toggle('placeholder', !memory.url);
             photo.alt = memory.caption;
-            caption.textContent = memory.caption;
             date.textContent = memory.dateLabel;
             date.classList.toggle('hidden', !memory.dateLabel);
             counter.textContent = `${index + 1} / ${total}`;
+
+            const nextEditable = Boolean(options?.editable && memory.photoId);
+            const nextSaved = normalizeCaption(memory.photoCaption ?? '');
+            const keepInput = Boolean(
+                options?.preserveInput && nextEditable && document.activeElement === captionInput
+            );
+
+            editable = nextEditable;
+            savedCaption = nextSaved;
+            caption.textContent = memory.caption;
+            caption.classList.toggle('hidden', editable);
+            captionEditor.classList.toggle('hidden', !editable);
+            captionStatus.classList.toggle('hidden', !editable);
+
+            if (keepInput) {
+                syncSaveVisibility();
+                return;
+            }
+
+            savingCaption = false;
+            captionInput.disabled = false;
+            captionInput.value = editable ? savedCaption : '';
+            setCaptionStatus('');
+            syncSaveVisibility();
         },
+        setCaptionSaving(saving) {
+            savingCaption = saving;
+            captionInput.disabled = saving;
+            syncSaveVisibility();
+        },
+        setCaptionValue(nextCaption, options) {
+            const clean = normalizeCaption(nextCaption);
+            if (options?.saved !== false) {
+                savedCaption = clean;
+            }
+            captionInput.value = clean;
+            syncSaveVisibility();
+        },
+        setCaptionStatus,
+        isEditingCaption: () => document.activeElement === captionInput,
         setMusic(enabled, available) {
             musicLabel.textContent = available ? (enabled ? 'música' : 'música apagada') : 'sin música';
             musicLabel.classList.toggle('muted', !enabled || !available);
@@ -275,6 +455,8 @@ export const createHud = (): Hud => {
         onJump: (fn) => handlers.jump.push(fn),
         onPause: (fn) => handlers.pause.push(fn),
         onCameraToggle: (fn) => handlers.cameraToggle.push(fn),
-        onMusicToggle: (fn) => handlers.musicToggle.push(fn)
+        onMusicToggle: (fn) => handlers.musicToggle.push(fn),
+        onCaptionSave: (fn) => captionSaveHandlers.push(fn),
+        onCaptionEditEnd: (fn) => handlers.captionEditEnd.push(fn)
     };
 };

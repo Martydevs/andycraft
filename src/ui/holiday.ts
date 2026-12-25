@@ -1,5 +1,6 @@
 const HOLIDAY_STORAGE_KEY = 'andycraft.holidayMode';
 const GIFT_OPENED_STORAGE_KEY = 'andycraft.giftOpened';
+const GIFT_UNLOCKED_STORAGE_KEY = 'andycraft.giftUnlocked';
 
 type Listener = (enabled: boolean) => void;
 
@@ -8,11 +9,15 @@ export type HolidayState = {
     readonly enabled: boolean;
     /** Whether the first-open gift cover should be displayed on startup. */
     readonly shouldShowGift: boolean;
+    /** Whether the gift wrap password has already been unlocked on this device. */
+    readonly giftUnlocked: boolean;
     setEnabled(next: boolean): void;
     toggle(): boolean;
     onChange(listener: Listener): () => void;
     /** Records that the recipient has opened the first-open present cover. */
     markGiftOpened(): void;
+    /** Permanently records that the user unlocked the gift wrap with the password. */
+    markGiftUnlocked(): void;
 };
 
 const readBool = (key: string, fallback: boolean): boolean => {
@@ -40,7 +45,7 @@ const writeBool = (key: string, value: boolean) => {
 
 /**
  * Owns the Christmas home menu preference and first-open gift cover flag, persisted in
- * `localStorage` with optional URL parameter overrides (`?gift`, `?holiday=0|1`, `?shot=gift`).
+ * `localStorage` with optional URL parameter overrides (`?gift`, `?lock`, `?holiday=0|1`, `?shot=gift`).
  *
  * @param params - Query parameters from `location.search`.
  * @returns The holiday state controller.
@@ -52,6 +57,7 @@ export const createHolidayState = (params: URLSearchParams): HolidayState => {
 
     const shot = params.get('shot');
     const giftOpened = readBool(GIFT_OPENED_STORAGE_KEY, false);
+    let giftUnlocked = !params.has('lock') && readBool(GIFT_UNLOCKED_STORAGE_KEY, false);
     const shouldShowGift = params.has('gift') || shot === 'gift' || (!giftOpened && !shot);
 
     const listeners = new Set<Listener>();
@@ -74,6 +80,9 @@ export const createHolidayState = (params: URLSearchParams): HolidayState => {
         get shouldShowGift() {
             return shouldShowGift;
         },
+        get giftUnlocked() {
+            return giftUnlocked;
+        },
         setEnabled,
         toggle() {
             setEnabled(!enabled);
@@ -85,6 +94,10 @@ export const createHolidayState = (params: URLSearchParams): HolidayState => {
         },
         markGiftOpened() {
             writeBool(GIFT_OPENED_STORAGE_KEY, true);
+        },
+        markGiftUnlocked() {
+            giftUnlocked = true;
+            writeBool(GIFT_UNLOCKED_STORAGE_KEY, true);
         }
     };
 };

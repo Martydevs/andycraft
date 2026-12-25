@@ -233,6 +233,15 @@ export class Polaroid {
         }
     }
 
+    /** Redraws the polaroid frame texture with an updated caption. */
+    setCaption(device: GraphicsDevice, caption: string) {
+        this.memory.caption = caption;
+        const nextTexture = canvasTexture(device, `polaroid-frame-${this.index}`, drawFrame(caption), true);
+        this.frameMaterial.diffuseMap?.destroy();
+        this.frameMaterial.diffuseMap = nextTexture;
+        this.frameMaterial.update();
+    }
+
     /** A pastel card, used when there is no photo or it failed to load. */
     setPlaceholder(device: GraphicsDevice) {
         this.applyTexture(canvasTexture(device, `photo-${this.index}`, drawPlaceholder(this.index), true), 1);

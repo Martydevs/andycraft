@@ -1,8 +1,9 @@
-export type MemoryBlobLoader = (signal?: AbortSignal) => Promise<{ blob: Blob; objectUrl: string }>;
+export type MemoryBlobLoader = (signal?: AbortSignal) => Promise<{ blob: Blob; objectUrl: string; managed?: boolean }>;
 
 export type Memory = {
     /** Image URL, or null for a placeholder or not-yet-loaded remote photo. */
     url: string | null;
+    /** Display caption rendered on the 3D frame and read-only lightbox. */
     caption: string;
     /** Raw date string from the manifest or Neon. */
     date: string;
@@ -10,7 +11,11 @@ export type Memory = {
     dateLabel: string;
     /** Optional Neon photo ID for persisted remote photos. */
     photoId?: string;
-    /** Optional lazy blob loader; PhotoWall populates `url` once loaded and revokes it on destroy. */
+    /** Stored caption in Neon (empty string if unset), used when editing in-game. */
+    photoCaption?: string;
+    /** Stored title in Neon, used as display fallback when `photoCaption` is empty. */
+    photoTitle?: string;
+    /** Optional lazy blob loader; PhotoWall populates `url` once loaded. */
     loadBlob?: MemoryBlobLoader;
 };
 
@@ -41,6 +46,10 @@ export const formatDate = (raw: string) => {
     }
     return new Intl.DateTimeFormat('es-MX', { day: 'numeric', month: 'long', year: 'numeric' }).format(parsed);
 };
+
+/** Resolves the display caption shown on a polaroid frame and read-only lightbox. */
+export const displayCaptionFor = (photoCaption: string, photoTitle?: string) =>
+    photoCaption.trim() || photoTitle?.trim() || 'Un recuerdo';
 
 /** Maximum caption length shown below a polaroid frame. */
 export const CAPTION_MAX = 40;

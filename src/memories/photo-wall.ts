@@ -85,14 +85,20 @@ export class PhotoWall {
                 if (!polaroid || this.destroyed) {
                     return;
                 }
-                let createdObjectUrl: string | null = null;
+                let ownedObjectUrl: string | null = null;
+                let resolvedObjectUrl: string | null = null;
                 try {
                     let blob: Blob;
                     if (polaroid.memory.loadBlob) {
                         const loaded = await polaroid.memory.loadBlob(this.abortController.signal);
-                        createdObjectUrl = loaded.objectUrl;
+                        resolvedObjectUrl = loaded.objectUrl;
+                        if (!loaded.managed) {
+                            ownedObjectUrl = loaded.objectUrl;
+                        }
                         if (this.destroyed) {
-                            URL.revokeObjectURL(createdObjectUrl);
+                            if (ownedObjectUrl) {
+                                URL.revokeObjectURL(ownedObjectUrl);
+                            }
                             return;
                         }
                         blob = loaded.blob;
@@ -111,20 +117,22 @@ export class PhotoWall {
                     });
                     // the wall may have been rebuilt while this photo decoded
                     if (!this.destroyed) {
-                        if (createdObjectUrl) {
-                            this.ownedObjectUrls.push(createdObjectUrl);
-                            polaroid.memory.url = createdObjectUrl;
-                            createdObjectUrl = null;
+                        if (ownedObjectUrl) {
+                            this.ownedObjectUrls.push(ownedObjectUrl);
+                            ownedObjectUrl = null;
+                        }
+                        if (resolvedObjectUrl) {
+                            polaroid.memory.url = resolvedObjectUrl;
                         }
                         polaroid.setPhoto(this.app.graphicsDevice, bitmap);
-                    } else if (createdObjectUrl) {
-                        URL.revokeObjectURL(createdObjectUrl);
-                        createdObjectUrl = null;
+                    } else if (ownedObjectUrl) {
+                        URL.revokeObjectURL(ownedObjectUrl);
+                        ownedObjectUrl = null;
                     }
                     bitmap.close();
                 } catch (error) {
-                    if (createdObjectUrl) {
-                        URL.revokeObjectURL(createdObjectUrl);
+                    if (ownedObjectUrl) {
+                        URL.revokeObjectURL(ownedObjectUrl);
                     }
                     if (this.destroyed) {
                         return;
@@ -136,6 +144,11 @@ export class PhotoWall {
             }
         };
         await Promise.all([worker(), worker()]);
+    }
+
+    /** Redraws a single polaroid's 3D frame texture with an updated caption. */
+    updateCaption(index: number, caption: string) {
+        this.polaroids[index]?.setCaption(this.app.graphicsDevice, caption);
     }
 
     /** Starts the developing sequence; later calls do nothing. */
@@ -171,12 +184,13 @@ export class PhotoWall {
         }
         this.destroyed = true;
         this.abortController.abort();
+        const ownedSet = new Set(this.ownedObjectUrls);
         for (const url of this.ownedObjectUrls) {
             URL.revokeObjectURL(url);
         }
         this.ownedObjectUrls.length = 0;
         for (const p of this.polaroids) {
-            if (p.memory.loadBlob) {
+            if (p.memory.loadBlob && p.memory.url && ownedSet.has(p.memory.url)) {
                 p.memory.url = null;
             }
             p.destroy();
