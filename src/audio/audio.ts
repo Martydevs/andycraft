@@ -15,6 +15,8 @@ export type Audio = {
     readonly musicAvailable: boolean;
     footstep(surface: Surface): void;
     chime(): void;
+    /** Celebratory paper rustle + festive chime played when opening the gift cover. */
+    unwrap(): void;
     tick(): void;
 };
 
@@ -190,6 +192,17 @@ export const createAudio = (): Audio => {
             tone(830.61, 1.1, 0.07, 'sine', 0.08);
             tone(987.77, 1.4, 0.06, 'sine', 0.16);
             tone(1318.5, 1.6, 0.03, 'triangle', 0.24);
+        },
+        unwrap() {
+            // brief wrapping-paper rustle followed by a bright festive bell arpeggio
+            noiseBurst(0.22, 3200, 0.8, 0.07, 'bandpass');
+            noiseBurst(0.16, 5200, 1.1, 0.04, 'highpass');
+            tone(523.25, 0.9, 0.08, 'sine', 0.04);
+            tone(659.25, 1.0, 0.08, 'sine', 0.12);
+            tone(783.99, 1.1, 0.08, 'sine', 0.2);
+            tone(1046.5, 1.5, 0.07, 'triangle', 0.28);
+            tone(1318.5, 1.7, 0.05, 'sine', 0.36);
+            tone(1567.98, 1.9, 0.04, 'triangle', 0.44);
         },
         tick() {
             tone(1250, 0.05, 0.03, 'sine');

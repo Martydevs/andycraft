@@ -17,6 +17,8 @@ import { createLoveSign } from './scene/love-sign';
 import { createMenuCamera } from './scene/menu-camera';
 import { createCakeSparkles, createEmbers, createHeartParticles, createMeadowParticles } from './scene/particles';
 import { createQuality, loadQualityLevel } from './scene/quality';
+import { createGiftCover } from './ui/gift-cover';
+import { createHolidayState } from './ui/holiday';
 import { createHud } from './ui/hud';
 import { createInputMode } from './ui/input-mode';
 import type { MenuScreen } from './ui/menu';
@@ -33,20 +35,29 @@ import { applySway } from './world/sway';
 import { buildTerrain, WORLD } from './world/terrain';
 import './ui/style.css';
 
+const params = new URLSearchParams(location.search);
 const inputMode = createInputMode();
 const orientation = createOrientationGuard();
 const pwa = createPwa();
+const holiday = createHolidayState(params);
+// mount the first-open present cover immediately so the 3D world loads seamlessly behind it
+const giftCover = createGiftCover({ initialOpen: holiday.shouldShowGift, inputMode: inputMode.mode });
 
 await loadAmmo();
 
 const canvas = document.getElementById('application-canvas') as HTMLCanvasElement;
 const app = await createApp(canvas);
 const device = app.graphicsDevice;
-const params = new URLSearchParams(location.search);
 
 const hud = createHud();
 const state = createGameState(app, canvas, { isTouchMode: () => inputMode.isTouch });
 const audio = createAudio();
+
+giftCover.onUnwrap(() => {
+    audio.unlock();
+    audio.unwrap();
+    holiday.markGiftOpened();
+});
 
 // ---- world ----------------------------------------------------------------------------------
 
@@ -191,6 +202,15 @@ menu.onInstall(() => {
 });
 menu.onInstallDismiss(() => pwa.dismiss());
 
+menu.setHoliday(holiday.enabled);
+menu.onHolidayToggle(() => holiday.toggle());
+holiday.onChange((enabled) => menu.setHoliday(enabled));
+menu.onReplayGift(() => {
+    menu.showScreen('title');
+    giftCover.show();
+});
+giftCover.setReady();
+
 // ---- interface and state ----------------------------------------------------------------------
 
 let shownControls = false;
@@ -206,7 +226,10 @@ const toggleMusic = () => {
 hud.setState(state.state);
 hud.setInputMode(inputMode.mode);
 hud.setMusic(audio.musicEnabled, audio.musicAvailable);
-inputMode.onChange((mode) => hud.setInputMode(mode));
+inputMode.onChange((mode) => {
+    hud.setInputMode(mode);
+    giftCover.setInputMode(mode);
+});
 orientation.onChange((isPortrait) => {
     if (isPortrait && state.state === 'playing') {
         state.pause();
@@ -353,7 +376,12 @@ if (params.has('stats')) {
  */
 const shot = params.get('shot');
 if (shot) {
-    const menuScreens: Record<string, MenuScreen> = { menu: 'title', avatar: 'avatar' };
+    const menuScreens: Record<string, MenuScreen> = {
+        menu: 'title',
+        avatar: 'avatar',
+        settings: 'settings',
+        gift: 'title'
+    };
     if (menuScreens[shot]) {
         menu.showScreen(menuScreens[shot]);
         // hold the avatar still at a chosen turn (`&turn=degrees`) for comparable shots
@@ -374,6 +402,7 @@ if (shot) {
         fixedShot = true;
         document.querySelector('.hud')?.remove();
         document.querySelector('.menu')?.remove();
+        document.querySelector('.gift-cover')?.remove();
         menuCamera.leave(0.001);
         player.entity.rigidbody!.teleport(pose.position.x, pose.position.y + 0.95, pose.position.z);
         player.setLook(pose.pitch, pose.yaw);
@@ -394,6 +423,8 @@ if (shot) {
         menuCamera,
         state,
         avatar,
-        views
+        views,
+        holiday,
+        giftCover
     };
 }

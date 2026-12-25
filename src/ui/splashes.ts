@@ -32,18 +32,43 @@ export const SPLASHES = [
     '¡Andrea, la mejor jugadora!'
 ];
 
+/** Christmas-themed splash lines shown on the home menu while holiday mode is enabled. */
+export const HOLIDAY_SPLASHES = [
+    '¡Feliz Navidad, Andrea!',
+    '¡De André, para Andrea!',
+    '¡Mi mejor regalo eres tú!',
+    '¡Navidad bloque por bloque!',
+    '¡Bajo el muérdago!',
+    '¡Nieve, luces y amor!',
+    '¡Envuelto con mucho cariño!',
+    '¡Magia navideña en cada bloque!',
+    '¡Un regalo hecho con amor!',
+    '¡Tu casita navideña!',
+    '¡Brilla más que las luces!',
+    '¡Contigo siempre es Navidad!'
+];
+
 /**
- * Picks a splash, preferring the date-specific ones on their day.
+ * Picks a splash, preferring the date-specific ones on their day and holiday lines when
+ * Christmas mode is active.
  *
  * @param now - The current date.
  * @param previous - The splash shown last time, avoided when possible.
+ * @param holiday - Whether Christmas holiday mode is enabled on the home menu.
  * @returns The splash text.
  */
-export const pickSplash = (now = new Date(), previous = '') => {
+export const pickSplash = (now = new Date(), previous = '', holiday = false) => {
     const month = now.getMonth() + 1;
     const day = now.getDate();
     if (isBirthday(now)) {
         return '¡Feliz cumpleaños, Andrea!';
+    }
+    if (holiday) {
+        if (month === 12 && (day === 24 || day === 25) && previous !== '¡Feliz Navidad, Andrea!') {
+            return '¡Feliz Navidad, Andrea!';
+        }
+        const pool = HOLIDAY_SPLASHES.filter((s) => s !== previous);
+        return pool[Math.floor(Math.random() * pool.length)];
     }
     if (month === 2 && day === 14) {
         return '¡Feliz San Valentín!';
