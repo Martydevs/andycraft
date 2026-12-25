@@ -18,20 +18,32 @@ export type GameStateMachine = {
     on(listener: Listener): () => void;
     /** Menu → playing. Must be called from a user gesture (pointer lock). */
     start(): void;
-    /** Paused → playing. Must be called from a user gesture (pointer lock). */
+    /** Paused → playing. Must be called from a user gesture (pointer lock on desktop). */
     resume(): void;
+    /** Playing → paused. Exits pointer lock if held. */
+    pause(): void;
     /** Paused → menu, back to the title screen. */
     toMenu(): void;
     /** Playing → viewing. Releases the pointer so the lightbox is usable. */
     openViewer(): void;
-    /** Viewing → playing. Falls back to paused when the browser refuses to re-lock. */
+    /** Viewing → playing. Falls back to paused when desktop pointer lock is refused. */
     closeViewer(): void;
 };
 
-export const createGameState = (app: AppBase, canvas: HTMLCanvasElement): GameStateMachine => {
+type GameStateOptions = {
+    isTouchMode?: () => boolean;
+};
+
+export const createGameState = (
+    app: AppBase,
+    canvas: HTMLCanvasElement,
+    options?: GameStateOptions
+): GameStateMachine => {
     let state: GameState = 'menu';
     const listeners = new Set<Listener>();
     let relockTimer = 0;
+
+    const isTouchMode = () => options?.isTouchMode?.() ?? false;
 
     const set = (next: GameState) => {
         if (next === state) {
@@ -48,8 +60,21 @@ export const createGameState = (app: AppBase, canvas: HTMLCanvasElement): GameSt
 
     const isLocked = () => document.pointerLockElement === canvas;
 
+    const onLockRefused = () => {
+        if (isTouchMode()) {
+            return;
+        }
+        if (state === 'playing') {
+            set('paused');
+        }
+    };
+
     const requestLock = () => {
-        if (isLocked()) {
+        if (isTouchMode() || isLocked()) {
+            return;
+        }
+        if (typeof canvas.requestPointerLock !== 'function') {
+            onLockRefused();
             return;
         }
         // Chrome returns a promise that rejects when the gesture is not accepted; Firefox fires
@@ -66,13 +91,21 @@ export const createGameState = (app: AppBase, canvas: HTMLCanvasElement): GameSt
         }, 400);
     };
 
-    const onLockRefused = () => {
-        if (state === 'playing') {
-            set('paused');
+    const pause = () => {
+        if (state !== 'playing') {
+            return;
+        }
+        window.clearTimeout(relockTimer);
+        set('paused');
+        if (isLocked()) {
+            document.exitPointerLock();
         }
     };
 
     document.addEventListener('pointerlockchange', () => {
+        if (isTouchMode()) {
+            return;
+        }
         if (isLocked()) {
             // idempotent: entering the lock while already playing changes nothing
             if (state === 'paused') {
@@ -85,10 +118,7 @@ export const createGameState = (app: AppBase, canvas: HTMLCanvasElement): GameSt
     document.addEventListener('pointerlockerror', onLockRefused);
 
     window.addEventListener('blur', () => {
-        if (state === 'playing') {
-            document.exitPointerLock();
-            set('paused');
-        }
+        pause();
     });
 
     return {
@@ -113,6 +143,7 @@ export const createGameState = (app: AppBase, canvas: HTMLCanvasElement): GameSt
             set('playing');
             requestLock();
         },
+        pause,
         toMenu() {
             if (state !== 'paused') {
                 return;
@@ -124,6 +155,7 @@ export const createGameState = (app: AppBase, canvas: HTMLCanvasElement): GameSt
             if (state !== 'playing') {
                 return;
             }
+            window.clearTimeout(relockTimer);
             set('viewing');
             if (isLocked()) {
                 document.exitPointerLock();

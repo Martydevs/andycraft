@@ -8,6 +8,8 @@ const MAX_DISTANCE = 4.5;
 export type Interaction = {
     /** Index of the polaroid under the crosshair, or -1. */
     readonly hovered: number;
+    /** Opens the currently hovered polaroid if interaction is active. */
+    openHovered(): boolean;
     update(): void;
     destroy(): void;
 };
@@ -52,11 +54,19 @@ export const createInteraction = (
         callbacks.onHover(hovered);
     };
 
-    const onPointerDown = (event: PointerEvent) => {
-        if (event.button !== 0 || !callbacks.active() || hovered < 0) {
-            return;
+    const openHovered = () => {
+        if (!callbacks.active() || hovered < 0) {
+            return false;
         }
         callbacks.onClick(hovered);
+        return true;
+    };
+
+    const onPointerDown = (event: PointerEvent) => {
+        if (event.pointerType !== 'mouse' || event.button !== 0) {
+            return;
+        }
+        openHovered();
     };
     canvas.addEventListener('pointerdown', onPointerDown);
 
@@ -64,6 +74,7 @@ export const createInteraction = (
         get hovered() {
             return hovered;
         },
+        openHovered,
         update() {
             if (!callbacks.active()) {
                 setHovered(-1);

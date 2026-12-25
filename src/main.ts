@@ -18,8 +18,11 @@ import { createMenuCamera } from './scene/menu-camera';
 import { createCakeSparkles, createEmbers, createHeartParticles, createMeadowParticles } from './scene/particles';
 import { createQuality, loadQualityLevel } from './scene/quality';
 import { createHud } from './ui/hud';
+import { createInputMode } from './ui/input-mode';
 import type { MenuScreen } from './ui/menu';
 import { createMenu } from './ui/menu';
+import { createOrientationGuard } from './ui/orientation';
+import { createPwa } from './ui/pwa';
 import { isBirthday } from './ui/splashes';
 import { createBlockMaterials } from './world/atlas';
 import { buildColliders } from './world/colliders';
@@ -30,6 +33,10 @@ import { applySway } from './world/sway';
 import { buildTerrain, WORLD } from './world/terrain';
 import './ui/style.css';
 
+const inputMode = createInputMode();
+const orientation = createOrientationGuard();
+const pwa = createPwa();
+
 await loadAmmo();
 
 const canvas = document.getElementById('application-canvas') as HTMLCanvasElement;
@@ -38,7 +45,7 @@ const device = app.graphicsDevice;
 const params = new URLSearchParams(location.search);
 
 const hud = createHud();
-const state = createGameState(app, canvas);
+const state = createGameState(app, canvas, { isTouchMode: () => inputMode.isTouch });
 const audio = createAudio();
 
 // ---- world ----------------------------------------------------------------------------------
@@ -106,7 +113,7 @@ const showMemory = (index: number) => {
 };
 
 const memories = createMemories(app, house.photoWall, manifest, player.camera, canvas, {
-    active: () => state.state === 'playing' && document.pointerLockElement === canvas,
+    active: () => state.state === 'playing' && (inputMode.isTouch || document.pointerLockElement === canvas),
     onHover: (index) => {
         hud.setHover(index >= 0);
         if (index >= 0) {
@@ -166,6 +173,9 @@ menu.onPhotosChanged(() => memories.rebuild(store.memories()));
 menu.setQuality(quality.level);
 menu.onQuality((level) => quality.set(level));
 menu.onPlay(() => {
+    if (inputMode.isTouch) {
+        orientation.lockLandscape();
+    }
     audio.start();
     state.start();
     window.setTimeout(() => hud.setMusic(audio.musicEnabled, audio.musicAvailable), 1500);
@@ -176,13 +186,36 @@ menu.onQuit(() => {
     window.close();
     window.setTimeout(() => menu.showScreen('goodbye'), 150);
 });
+menu.setInstallBanner(pwa.mode);
+pwa.onChange((mode) => menu.setInstallBanner(mode));
+menu.onInstall(() => {
+    void pwa.install();
+});
+menu.onInstallDismiss(() => pwa.dismiss());
 
 // ---- interface and state ----------------------------------------------------------------------
 
 let shownControls = false;
 
+const toggleMusic = () => {
+    const enabled = audio.toggleMusic();
+    hud.setMusic(enabled, audio.musicAvailable);
+    hud.toast(
+        audio.musicAvailable ? (enabled ? 'Música encendida' : 'Música apagada') : 'No hay música (audio/music.mp3)'
+    );
+};
+
 hud.setState(state.state);
+hud.setInputMode(inputMode.mode);
 hud.setMusic(audio.musicEnabled, audio.musicAvailable);
+inputMode.onChange((mode) => hud.setInputMode(mode));
+orientation.onChange((isPortrait) => {
+    if (isPortrait && state.state === 'playing') {
+        state.pause();
+    }
+});
+player.onJoystickLeft((bx, by, sx, sy) => hud.setJoystick(bx, by, sx, sy));
+
 state.on((next, prev) => {
     hud.setState(next);
     if (next !== 'playing') {
@@ -199,15 +232,40 @@ state.on((next, prev) => {
         menuCamera.leave();
         if (!shownControls) {
             shownControls = true;
-            hud.toast('WASD caminar · ratón mirar · Espacio saltar · F5 cámara · Esc pausa', 6000);
+            hud.toast(
+                inputMode.isTouch
+                    ? 'Izquierda mover · derecha mirar · botón saltar · cámara y pausa arriba'
+                    : 'WASD caminar · ratón mirar · Espacio saltar · F5 cámara · Esc pausa',
+                6000
+            );
         }
     }
 });
-hud.onResume(() => state.resume());
+hud.onResume(() => {
+    if (inputMode.isTouch) {
+        orientation.lockLandscape();
+    }
+    state.resume();
+});
 hud.onToMenu(() => state.toMenu());
 hud.onClose(() => state.closeViewer());
 hud.onPrev(() => showMemory(viewing - 1));
 hud.onNext(() => showMemory(viewing + 1));
+hud.onInspect(() => {
+    memories.interaction.openHovered();
+});
+hud.onJump(() => player.triggerJump());
+hud.onPause(() => state.pause());
+hud.onCameraToggle(() => {
+    if (state.state === 'playing') {
+        views.cycle();
+    }
+});
+hud.onMusicToggle(() => {
+    if (state.state !== 'menu') {
+        toggleMusic();
+    }
+});
 
 window.addEventListener('keydown', (event) => {
     if (state.state === 'viewing') {
@@ -227,11 +285,7 @@ window.addEventListener('keydown', (event) => {
         return;
     }
     if (event.code === 'KeyM' && state.state !== 'menu') {
-        const enabled = audio.toggleMusic();
-        hud.setMusic(enabled, audio.musicAvailable);
-        hud.toast(
-            audio.musicAvailable ? (enabled ? 'Música encendida' : 'Música apagada') : 'No hay música (audio/music.mp3)'
-        );
+        toggleMusic();
     }
 });
 

@@ -4,6 +4,7 @@ import type { QualityLevel } from '../scene/quality';
 import { QUALITY_LEVELS } from '../scene/quality';
 import { TILE } from '../world/atlas';
 
+import type { InstallBannerMode } from './pwa';
 import { pickSplash } from './splashes';
 import { atlasTile, drawTitleLogo } from './title-logo';
 
@@ -38,6 +39,12 @@ export type Menu = {
     setQuality(level: QualityLevel): void;
     /** Fired when a graphics preset is chosen. */
     onQuality(fn: (level: QualityLevel) => void): void;
+    /** Shows or hides the PWA install banner on the title screen. */
+    setInstallBanner(mode: InstallBannerMode): void;
+    /** Fired when the user taps the install action in the banner. */
+    onInstall(fn: () => void): void;
+    /** Fired when the user dismisses the install banner. */
+    onInstallDismiss(fn: () => void): void;
 };
 
 const TEMPLATE = `
@@ -58,6 +65,15 @@ const TEMPLATE = `
             </div>
             <button class="mc-btn wide" data-action="quit">Salir</button>
         </nav>
+        <aside class="mc-panel install-banner hidden" data-install-banner role="region" aria-label="Instalar aplicación">
+            <div class="install-icon" aria-hidden="true"></div>
+            <div class="install-copy">
+                <span class="install-title">Instala Andycraft</span>
+                <span class="install-sub" data-install-sub>Juega a pantalla completa</span>
+            </div>
+            <button type="button" class="mc-btn install-cta" data-action="install-pwa" data-install-cta>Instalar</button>
+            <button type="button" class="install-dismiss" data-action="dismiss-pwa" aria-label="Cerrar aviso">×</button>
+        </aside>
     </section>
 
     <section class="screen settings-screen" data-screen="settings">
@@ -94,7 +110,9 @@ const TEMPLATE = `
                 <button class="mc-btn square" data-action="next-skin" aria-label="Siguiente">&gt;</button>
             </div>
             <p class="skin-count" data-skin-count></p>
-            <p class="avatar-hint">Arrastra para girar · <kbd>F5</kbd> en el juego para verte</p>
+            <p class="avatar-hint">
+                Arrastra para girar<span class="desktop-only"> · <kbd>F5</kbd> en el juego para verte</span>
+            </p>
             <button class="mc-btn wide" data-action="back">Listo</button>
         </div>
     </section>
@@ -138,6 +156,9 @@ export const createMenu = (store: MemoryStore): Menu => {
     const fileInput = q<HTMLInputElement>('[data-file]');
     const skinName = q('[data-skin-name]');
     const skinCount = q('[data-skin-count]');
+    const installBanner = q('[data-install-banner]');
+    const installSub = q('[data-install-sub]');
+    const installCta = q('[data-install-cta]');
 
     const handlers = {
         play: [] as (() => void)[],
@@ -147,7 +168,9 @@ export const createMenu = (store: MemoryStore): Menu => {
         drag: [] as ((dx: number) => void)[],
         photos: [] as (() => void)[],
         button: [] as (() => void)[],
-        quality: [] as ((level: QualityLevel) => void)[]
+        quality: [] as ((level: QualityLevel) => void)[],
+        install: [] as (() => void)[],
+        installDismiss: [] as (() => void)[]
     };
 
     // the graphics presets: one stone button each, the current one lit up
@@ -283,6 +306,12 @@ export const createMenu = (store: MemoryStore): Menu => {
             case 'back':
                 showScreen('title');
                 break;
+            case 'install-pwa':
+                handlers.install.forEach((fn) => fn());
+                break;
+            case 'dismiss-pwa':
+                handlers.installDismiss.forEach((fn) => fn());
+                break;
         }
     });
 
@@ -369,6 +398,15 @@ export const createMenu = (store: MemoryStore): Menu => {
             quality = level;
             renderQuality();
         },
-        onQuality: (fn) => handlers.quality.push(fn)
+        onQuality: (fn) => handlers.quality.push(fn),
+        setInstallBanner(mode) {
+            installBanner.classList.toggle('hidden', mode === 'hidden');
+            installBanner.dataset.mode = mode;
+            installCta.classList.toggle('hidden', mode !== 'prompt');
+            installSub.textContent =
+                mode === 'ios' ? 'Toca Compartir y «Añadir a inicio»' : 'Juega a pantalla completa';
+        },
+        onInstall: (fn) => handlers.install.push(fn),
+        onInstallDismiss: (fn) => handlers.installDismiss.push(fn)
     };
 };

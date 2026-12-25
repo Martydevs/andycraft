@@ -7,10 +7,15 @@
     --plate: rgba(59, 31, 43, 0.72);
     --font-ui: 'VT323', 'Courier New', monospace;
     --font-hand: 'Caveat', 'Segoe Script', cursive;
+    --safe-top: env(safe-area-inset-top, 0px);
+    --safe-right: env(safe-area-inset-right, 0px);
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
+    --safe-left: env(safe-area-inset-left, 0px);
 }
 
 * {
     box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
 }
 
 html,
@@ -18,8 +23,14 @@ body,
 canvas {
     width: 100%;
     height: 100%;
+    height: 100dvh;
     margin: 0;
     overflow: hidden;
+}
+
+html,
+body {
+    overscroll-behavior: none;
 }
 
 body {
@@ -33,14 +44,25 @@ body {
 canvas {
     display: block;
     outline: none;
+    touch-action: none;
 }
+
+.hidden {
+    display: none !important;
+}
+
+body[data-input='touch'] .desktop-only {
+    display: none;
+}
+
+/* --- HUD --------------------------------------------------------------- */
 
 .hud {
     position: fixed;
     inset: 0;
     z-index: 10;
     pointer-events: none;
-    font-size: 22px;
+    font-size: 18px;
     line-height: 1.2;
 }
 
@@ -105,38 +127,62 @@ canvas {
     }
 }
 
-.hidden {
-    display: none !important;
-}
-
 /* --- prompt + hints ---------------------------------------------------- */
 
 .prompt {
     position: absolute;
-    top: calc(50% + 28px);
+    top: calc(50% + 26px);
     left: 50%;
     padding: 4px 14px;
     translate: -50%;
+    border: 2px solid transparent;
     border-radius: 6px;
     background: var(--plate);
     color: var(--pink-soft);
+    font-family: var(--font-ui);
+    font-size: inherit;
+    line-height: 1.2;
     text-shadow: 0 1px 0 #000;
     white-space: nowrap;
     opacity: 0;
-    transition: opacity 0.2s;
+    pointer-events: none;
+    transition:
+        opacity 0.2s,
+        border-color 0.15s,
+        background 0.15s;
 }
 
 .prompt.visible {
     opacity: 1;
 }
 
+body[data-input='touch'] .prompt.visible {
+    min-height: 44px;
+    padding: 8px 18px;
+    border-color: var(--pink);
+    background: rgba(59, 31, 43, 0.88);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+    pointer-events: auto;
+    cursor: pointer;
+    touch-action: manipulation;
+}
+
+body[data-input='touch'] .prompt.visible:active {
+    background: rgba(201, 70, 111, 0.85);
+    color: #fff;
+}
+
 .hint {
     position: absolute;
-    right: 14px;
-    bottom: 12px;
+    right: calc(14px + var(--safe-right));
+    bottom: calc(12px + var(--safe-bottom));
     color: rgba(255, 244, 236, 0.75);
     font-size: 20px;
     text-shadow: 0 1px 0 #000;
+}
+
+body[data-input='touch'] .hint {
+    display: none;
 }
 
 .hint kbd {
@@ -155,6 +201,125 @@ canvas {
     text-decoration: line-through;
 }
 
+/* --- touch gameplay controls ------------------------------------------- */
+
+.touch-controls {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+}
+
+body:not([data-input='touch']) .touch-controls {
+    display: none;
+}
+
+.joystick {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 120px;
+    height: 120px;
+    translate: -50% -50%;
+    border: 2px solid rgba(255, 194, 212, 0.6);
+    border-radius: 50%;
+    background: rgba(59, 31, 43, 0.35);
+    box-shadow:
+        0 0 0 2px rgba(0, 0, 0, 0.3),
+        inset 0 0 16px rgba(255, 122, 162, 0.18);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.1s;
+}
+
+.joystick.active {
+    opacity: 1;
+}
+
+.joystick-thumb {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 50px;
+    height: 50px;
+    margin: -25px 0 0 -25px;
+    border: 2px solid var(--cream);
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 35%, var(--pink-soft), var(--pink-deep));
+    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.45);
+    will-change: transform;
+}
+
+.touch-top-actions {
+    position: absolute;
+    top: calc(10px + var(--safe-top));
+    right: calc(12px + var(--safe-right));
+    display: flex;
+    gap: 10px;
+    pointer-events: auto;
+    touch-action: manipulation;
+}
+
+.touch-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0;
+    border: 2px solid rgba(255, 244, 236, 0.45);
+    border-radius: 10px;
+    background: rgba(59, 31, 43, 0.72);
+    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.4);
+    color: var(--cream);
+    font-family: var(--font-ui);
+    cursor: pointer;
+    pointer-events: auto;
+    touch-action: manipulation;
+    transition:
+        background 0.12s,
+        border-color 0.12s,
+        transform 0.1s;
+}
+
+.touch-btn svg {
+    width: 22px;
+    height: 22px;
+    pointer-events: none;
+}
+
+.touch-btn:active {
+    transform: scale(0.94);
+    border-color: var(--pink);
+    background: rgba(201, 70, 111, 0.75);
+}
+
+.touch-btn.muted {
+    opacity: 0.58;
+    border-color: rgba(255, 244, 236, 0.25);
+}
+
+.touch-btn.muted svg {
+    opacity: 0.65;
+}
+
+.touch-jump {
+    position: absolute;
+    right: calc(18px + var(--safe-right));
+    bottom: calc(16px + var(--safe-bottom));
+    width: 62px;
+    height: 62px;
+    border-radius: 50%;
+    border-width: 3px;
+    border-color: rgba(255, 194, 212, 0.75);
+    background: rgba(59, 31, 43, 0.78);
+    touch-action: none;
+}
+
+.touch-jump svg {
+    width: 28px;
+    height: 28px;
+}
+
 /* --- overlays ---------------------------------------------------------- */
 
 .overlay {
@@ -163,6 +328,8 @@ canvas {
     display: flex;
     align-items: center;
     justify-content: center;
+    padding: calc(12px + var(--safe-top)) calc(16px + var(--safe-right)) calc(12px + var(--safe-bottom))
+        calc(16px + var(--safe-left));
     background: radial-gradient(ellipse at center, rgba(74, 32, 52, 0.55), rgba(30, 12, 22, 0.85));
     backdrop-filter: blur(6px);
     pointer-events: auto;
@@ -177,7 +344,7 @@ canvas {
 
 .overlay.pause {
     flex-direction: column;
-    gap: 22px;
+    gap: 14px;
     background: rgba(16, 6, 12, 0.55);
     backdrop-filter: blur(3px);
 }
@@ -190,12 +357,15 @@ canvas {
     display: flex;
     align-items: center;
     justify-content: center;
+    padding: calc(12px + var(--safe-top)) calc(62px + var(--safe-right)) calc(32px + var(--safe-bottom))
+        calc(62px + var(--safe-left));
     background: rgba(24, 8, 16, 0.82);
     backdrop-filter: blur(8px);
     pointer-events: auto;
     opacity: 1;
     transition: opacity 0.25s;
     cursor: default;
+    touch-action: none;
 }
 
 .lightbox.hidden-soft {
@@ -205,12 +375,17 @@ canvas {
 
 .polaroid {
     position: relative;
-    max-width: min(78vw, 720px);
-    padding: 18px 18px 14px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    max-width: min(68vw, 520px);
+    max-height: calc(100dvh - 60px - var(--safe-top) - var(--safe-bottom));
+    margin: 0;
+    padding: 10px 10px 8px;
     background: #fffaf3;
     border-radius: 3px;
     box-shadow:
-        0 30px 70px rgba(0, 0, 0, 0.65),
+        0 20px 50px rgba(0, 0, 0, 0.65),
         0 0 0 1px rgba(0, 0, 0, 0.2);
     color: var(--ink);
     text-align: center;
@@ -231,8 +406,9 @@ canvas {
 
 .polaroid img {
     display: block;
-    width: 100%;
-    max-height: 62vh;
+    width: auto;
+    max-width: 100%;
+    max-height: calc(100dvh - 150px - var(--safe-top) - var(--safe-bottom));
     object-fit: contain;
     background: #f1e6dc;
 }
@@ -241,27 +417,31 @@ canvas {
     aspect-ratio: 4 / 3;
 }
 
+.polaroid figcaption {
+    width: 100%;
+}
+
 .polaroid .caption {
-    margin: 16px 6px 2px;
+    margin: 8px 4px 0;
     font-family: var(--font-hand);
-    font-size: clamp(26px, 3.4vw, 40px);
+    font-size: clamp(20px, 2.8vw, 30px);
     font-weight: 500;
-    line-height: 1.15;
+    line-height: 1.1;
 }
 
 .polaroid .date {
-    margin: 0 0 4px;
+    margin: 2px 0 0;
     font-family: var(--font-hand);
-    font-size: 22px;
+    font-size: clamp(16px, 2.1vw, 20px);
     color: rgba(59, 31, 43, 0.6);
 }
 
 .polaroid .pin {
     position: absolute;
-    top: -14px;
+    top: -11px;
     left: 50%;
-    width: 30px;
-    height: 30px;
+    width: 24px;
+    height: 24px;
     translate: -50%;
     background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' shape-rendering='crispEdges'%3E%3Cpath fill='%23ff5e8a' d='M2 2h3v1h1v1h1v1h2V4h1V3h1V2h3v1h1v3h-1v1h-1v1h-1v1h-1v1h-1v1h-1v1H7v-1H6v-1H5V9H4V8H3V7H2V6H1V3h1z'/%3E%3Cpath fill='%23ffb3c6' d='M3 3h1v1h1v1H4V4H3z'/%3E%3C/svg%3E")
         center / contain no-repeat;
@@ -271,92 +451,178 @@ canvas {
 .nav {
     position: absolute;
     top: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
     translate: 0 -50%;
-    width: 64px;
-    height: 64px;
-    border: 3px solid rgba(255, 244, 236, 0.35);
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 2px solid rgba(255, 244, 236, 0.4);
     border-radius: 50%;
     background: var(--plate);
     color: var(--cream);
     font-family: var(--font-ui);
-    font-size: 40px;
+    font-size: 30px;
     line-height: 1;
     cursor: pointer;
+    touch-action: manipulation;
     transition:
         background 0.15s,
         border-color 0.15s;
 }
 
-.nav:hover {
+.nav:hover,
+.nav:active {
     border-color: var(--pink);
     background: rgba(201, 70, 111, 0.6);
 }
 
 .nav.prev {
-    left: max(16px, calc(50% - min(39vw, 360px) - 90px));
+    left: calc(10px + var(--safe-left));
 }
 
 .nav.next {
-    right: max(16px, calc(50% - min(39vw, 360px) - 90px));
+    right: calc(10px + var(--safe-right));
 }
 
 .close {
     position: absolute;
-    top: 16px;
-    right: 18px;
-    padding: 4px 14px;
-    border: 3px solid rgba(255, 244, 236, 0.35);
+    top: calc(10px + var(--safe-top));
+    right: calc(12px + var(--safe-right));
+    z-index: 2;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 6px 14px;
+    border: 2px solid rgba(255, 244, 236, 0.4);
     border-radius: 6px;
     background: var(--plate);
     color: var(--cream);
     font-family: var(--font-ui);
-    font-size: 24px;
+    font-size: 20px;
     cursor: pointer;
+    touch-action: manipulation;
 }
 
-.close:hover {
+.close:hover,
+.close:active {
     border-color: var(--pink);
 }
 
 .counter {
     position: absolute;
-    bottom: 18px;
+    bottom: calc(8px + var(--safe-bottom));
     left: 50%;
     translate: -50%;
-    color: rgba(255, 244, 236, 0.7);
-    font-size: 24px;
+    color: rgba(255, 244, 236, 0.75);
+    font-size: 18px;
 }
 
 /* --- toast ------------------------------------------------------------- */
 
 .toast {
     position: absolute;
-    top: 18px;
+    top: calc(12px + var(--safe-top));
     left: 50%;
-    padding: 6px 16px;
+    max-width: min(560px, calc(100vw - 32px - var(--safe-left) - var(--safe-right)));
+    padding: 5px 14px;
     translate: -50%;
     border-radius: 6px;
     background: var(--plate);
     color: var(--pink-soft);
+    text-align: center;
     text-shadow: 0 1px 0 #000;
     opacity: 0;
     transition: opacity 0.3s;
+}
+
+body[data-input='touch'] .toast {
+    top: auto;
+    bottom: calc(16px + var(--safe-bottom));
+    max-width: calc(100vw - 180px - var(--safe-left) - var(--safe-right));
 }
 
 .toast.visible {
     opacity: 1;
 }
 
-@media (max-width: 640px) {
-    .hud {
-        font-size: 18px;
-    }
-    .nav {
-        display: none;
+/* --- landscape orientation guard --------------------------------------- */
+
+.orientation-guard {
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: calc(24px + var(--safe-top)) calc(24px + var(--safe-right)) calc(24px + var(--safe-bottom))
+        calc(24px + var(--safe-left));
+    background: radial-gradient(ellipse at center, rgba(74, 32, 52, 0.96), rgba(26, 10, 18, 0.99));
+    color: var(--cream);
+    text-align: center;
+    pointer-events: auto;
+    touch-action: none;
+}
+
+.orientation-guard.visible {
+    display: flex;
+}
+
+@media (max-aspect-ratio: 9999/10000) {
+    .orientation-guard {
+        display: flex;
     }
 }
 
-/* --- title menu -------------------------------------------------------- */
+.orientation-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
+    max-width: 320px;
+    padding: 28px 24px;
+    border: 2px solid rgba(255, 194, 212, 0.35);
+    border-radius: 10px;
+    background: rgba(42, 20, 32, 0.85);
+    box-shadow: 0 18px 44px rgba(0, 0, 0, 0.55);
+}
+
+.orientation-icon svg {
+    display: block;
+    animation: rotate-phone 2.2s ease-in-out infinite;
+}
+
+@keyframes rotate-phone {
+    0%,
+    20% {
+        transform: rotate(0deg);
+    }
+    55%,
+    80% {
+        transform: rotate(-90deg);
+    }
+    100% {
+        transform: rotate(0deg);
+    }
+}
+
+.orientation-title {
+    margin: 0;
+    color: var(--pink-soft);
+    font-size: 36px;
+    font-weight: 400;
+    line-height: 1.05;
+    text-shadow: 2px 2px 0 var(--pink-deep);
+}
+
+.orientation-sub {
+    margin: 0;
+    color: var(--cream);
+    font-size: 24px;
+    line-height: 1.2;
+}
+
+/* --- title menu (mobile-first landscape) ------------------------------- */
 
 .menu {
     position: fixed;
@@ -395,11 +661,7 @@ canvas {
         backdrop-filter 0.5s;
 }
 
-.menu[data-screen='photos'] .menu-shade {
-    background: rgba(16, 6, 12, 0.66);
-    backdrop-filter: blur(5px);
-}
-
+.menu[data-screen='photos'] .menu-shade,
 .menu[data-screen='settings'] .menu-shade {
     background: rgba(16, 6, 12, 0.66);
     backdrop-filter: blur(5px);
@@ -420,6 +682,8 @@ canvas {
     display: flex;
     flex-direction: column;
     align-items: center;
+    height: 100%;
+    height: 100dvh;
     opacity: 0;
     pointer-events: none;
     transition: opacity 0.35s;
@@ -431,9 +695,29 @@ canvas {
 }
 
 .title-screen {
-    justify-content: flex-start;
-    gap: clamp(26px, 7vh, 70px);
-    padding: max(7vh, 28px) 16px 16px;
+    justify-content: center;
+    gap: clamp(10px, 3vh, 22px);
+    padding: calc(10px + var(--safe-top)) calc(16px + var(--safe-right)) calc(12px + var(--safe-bottom))
+        calc(16px + var(--safe-left));
+}
+
+.title-screen:has(.install-banner:not(.hidden)) {
+    gap: 6px;
+    padding-top: calc(6px + var(--safe-top));
+    padding-bottom: calc(6px + var(--safe-bottom));
+}
+
+.title-screen:has(.install-banner:not(.hidden)) .logo-art {
+    width: min(320px, 50vw);
+    max-height: 14dvh;
+}
+
+.title-screen:has(.install-banner:not(.hidden)) .edition {
+    font-size: clamp(14px, 2vw, 18px);
+}
+
+.title-screen:has(.install-banner:not(.hidden)) .menu-buttons {
+    gap: 6px;
 }
 
 .logo {
@@ -441,38 +725,41 @@ canvas {
     display: flex;
     flex-direction: column;
     align-items: center;
+    flex: 0 0 auto;
 }
 
 .logo-art {
-    width: min(760px, 88vw);
+    width: min(380px, 60vw);
+    max-height: 18dvh;
     height: auto;
+    object-fit: contain;
     image-rendering: pixelated;
-    filter: drop-shadow(0 10px 18px rgba(0, 0, 0, 0.45));
+    filter: drop-shadow(0 8px 14px rgba(0, 0, 0, 0.45));
 }
 
 .edition {
-    margin-top: -0.2em;
-    padding-left: 0.32em;
+    margin-top: -0.15em;
+    padding-left: 0.26em;
     color: var(--cream);
-    font-size: clamp(22px, 3.2vw, 36px);
-    letter-spacing: 0.32em;
+    font-size: clamp(15px, 2.3vw, 22px);
+    letter-spacing: 0.26em;
     text-transform: uppercase;
     text-shadow:
         2px 2px 0 var(--pink-deep),
-        0 0 14px rgba(255, 122, 162, 0.7);
+        0 0 12px rgba(255, 122, 162, 0.7);
 }
 
 .splash {
     position: absolute;
-    top: 50%;
-    left: 94%;
+    top: 48%;
+    left: 96%;
     translate: -50% -50%;
     color: #ffff55;
     /* long lines shrink so they stay a similar length, as the original splash does */
-    font-size: calc(clamp(20px, 2.6vw, 30px) * min(1, 24 / var(--len, 24)));
+    font-size: calc(clamp(14px, 2vw, 20px) * min(1, 24 / var(--len, 24)));
     text-shadow: 2px 2px 0 #3f3f15;
     white-space: nowrap;
-    rotate: -20deg;
+    rotate: -18deg;
     pointer-events: none;
     animation: splash 0.5s ease-in-out infinite alternate;
 }
@@ -489,8 +776,8 @@ canvas {
 .menu-buttons,
 .mc-row {
     display: flex;
-    gap: 10px;
-    width: min(400px, calc(100vw - 32px));
+    gap: 8px;
+    width: min(360px, calc(100vw - 32px - var(--safe-left) - var(--safe-right)));
 }
 
 .menu-buttons {
@@ -501,10 +788,98 @@ canvas {
     flex: 1 1 0;
 }
 
+/* PWA install banner on title screen */
+.install-banner {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex: 0 0 auto;
+    width: min(500px, calc(100vw - 32px - var(--safe-left) - var(--safe-right)));
+    padding: 5px 8px 5px 10px;
+    border-color: rgba(255, 194, 212, 0.45);
+    background: rgba(42, 20, 32, 0.82);
+}
+
+.install-icon {
+    flex: 0 0 24px;
+    width: 24px;
+    height: 24px;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' shape-rendering='crispEdges'%3E%3Cpath fill='%23ff5e8a' d='M2 2h3v1h1v1h1v1h2V4h1V3h1V2h3v1h1v3h-1v1h-1v1h-1v1h-1v1h-1v1h-1v1H7v-1H6v-1H5V9H4V8H3V7H2V6H1V3h1z'/%3E%3Cpath fill='%23ffb3c6' d='M3 3h1v1h1v1H4V4H3z'/%3E%3C/svg%3E")
+        center / contain no-repeat;
+    filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.45));
+}
+
+.install-copy {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    text-align: left;
+}
+
+.install-title {
+    color: var(--pink-soft);
+    font-size: 19px;
+    line-height: 1.05;
+    text-shadow: 1px 1px 0 #000;
+}
+
+.install-sub {
+    color: rgba(255, 244, 236, 0.82);
+    font-size: 15px;
+    line-height: 1.05;
+}
+
+.mc-btn.install-cta {
+    flex: 0 0 auto;
+    min-height: 36px;
+    height: 36px;
+    padding: 0 12px;
+    border-color: var(--pink-soft);
+    background:
+        linear-gradient(180deg, rgba(255, 122, 162, 0.55), rgba(201, 70, 111, 0.65)),
+        var(--btn-stone, none) 0 0 / 48px 48px repeat,
+        #b0707f;
+    color: #ffffa0;
+    font-size: 19px;
+}
+
+.install-dismiss {
+    flex: 0 0 36px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    border: 2px solid rgba(255, 244, 236, 0.3);
+    border-radius: 4px;
+    background: rgba(59, 31, 43, 0.72);
+    color: var(--cream);
+    font-family: var(--font-ui);
+    font-size: 24px;
+    line-height: 1;
+    cursor: pointer;
+    touch-action: manipulation;
+    transition:
+        border-color 0.15s,
+        background 0.15s;
+}
+
+.install-dismiss:hover,
+.install-dismiss:focus-visible,
+.install-dismiss:active {
+    border-color: var(--pink);
+    background: rgba(201, 70, 111, 0.6);
+    outline: none;
+}
+
 /* grey stone buttons: the stone tile comes from the block atlas (--btn-stone on :root, set by menu.ts) */
 .mc-btn {
+    min-height: 44px;
     height: 44px;
-    padding: 0 14px;
+    padding: 0 12px;
     border: 2px solid #000;
     background:
         linear-gradient(180deg, rgba(255, 255, 255, 0.1), rgba(0, 0, 0, 0.16)),
@@ -515,11 +890,13 @@ canvas {
         inset -2px -3px 0 rgba(0, 0, 0, 0.38);
     color: #fff;
     font-family: var(--font-ui);
-    font-size: 26px;
+    font-size: 21px;
     line-height: 1;
+    white-space: nowrap;
     text-shadow: 2px 2px 0 #3f3f3f;
     image-rendering: pixelated;
     cursor: pointer;
+    touch-action: manipulation;
 }
 
 .mc-btn:hover,
@@ -552,7 +929,7 @@ canvas {
 .screen-title {
     margin: 0;
     color: #fff;
-    font-size: 34px;
+    font-size: 26px;
     font-weight: 400;
     text-shadow: 2px 2px 0 #3f3f3f;
 }
@@ -567,16 +944,20 @@ canvas {
 
 .photos-screen {
     justify-content: center;
-    gap: 12px;
-    padding: 24px 16px;
+    gap: 8px;
+    padding: calc(10px + var(--safe-top)) calc(14px + var(--safe-right)) calc(10px + var(--safe-bottom))
+        calc(14px + var(--safe-left));
 }
 
 .photos-panel {
     position: relative;
+    flex: 1 1 auto;
+    min-height: 0;
     width: min(880px, 100%);
-    height: min(58vh, 540px);
-    padding: 16px;
+    max-height: 540px;
+    padding: 12px;
     overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
     transition:
         border-color 0.15s,
         background 0.15s;
@@ -589,14 +970,14 @@ canvas {
 
 .thumbs {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-    gap: 18px;
+    grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+    gap: 14px;
 }
 
 .thumb {
     position: relative;
     margin: 0;
-    padding: 8px 8px 4px;
+    padding: 6px 6px 4px;
     background: #fffaf3;
     box-shadow: 0 6px 14px rgba(0, 0, 0, 0.45);
 }
@@ -619,15 +1000,15 @@ canvas {
 
 .thumb input {
     width: 100%;
-    margin-top: 6px;
-    padding: 0 2px;
+    margin-top: 4px;
+    padding: 2px;
     border: none;
     border-bottom: 1px dashed rgba(59, 31, 43, 0.35);
     outline: none;
     background: transparent;
     color: var(--ink);
     font-family: var(--font-hand);
-    font-size: 22px;
+    font-size: clamp(18px, 2.2vw, 22px);
     -webkit-user-select: text;
     user-select: text;
 }
@@ -636,8 +1017,12 @@ canvas {
     position: absolute;
     top: -10px;
     right: -10px;
-    width: 28px;
-    height: 28px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    padding: 0;
     border: 2px solid #000;
     border-radius: 50%;
     background: var(--pink-deep);
@@ -646,9 +1031,11 @@ canvas {
     font-size: 24px;
     line-height: 1;
     cursor: pointer;
+    touch-action: manipulation;
 }
 
-.thumb-remove:hover {
+.thumb-remove:hover,
+.thumb-remove:active {
     background: var(--pink);
 }
 
@@ -659,9 +1046,9 @@ canvas {
     align-items: center;
     justify-content: center;
     margin: 0;
-    padding: 20px;
+    padding: 16px;
     color: rgba(255, 255, 255, 0.72);
-    font-size: 26px;
+    font-size: 22px;
     text-align: center;
     pointer-events: none;
 }
@@ -669,20 +1056,23 @@ canvas {
 .photos-note {
     margin: 0;
     color: rgba(255, 255, 255, 0.75);
-    font-size: 20px;
+    font-size: 16px;
     text-align: center;
 }
 
 .photos-screen .mc-row {
-    width: min(420px, 100%);
+    flex: 0 0 auto;
+    width: min(460px, 100%);
 }
 
 /* avatar */
 
 .avatar-screen {
     flex-direction: row;
+    align-items: center;
     justify-content: flex-end;
-    padding: 16px max(16px, 6vw);
+    padding: calc(10px + var(--safe-top)) calc(14px + var(--safe-right)) calc(10px + var(--safe-bottom))
+        calc(14px + var(--safe-left));
 }
 
 .avatar-drag {
@@ -701,22 +1091,22 @@ canvas {
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 12px;
-    width: min(360px, 100%);
-    padding: 20px;
+    gap: 8px;
+    width: min(300px, 44vw);
+    padding: 12px 14px;
 }
 
 .skin-picker {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
     width: 100%;
 }
 
 .skin-name {
     flex: 1;
     color: #ffff55;
-    font-size: 30px;
+    font-size: 24px;
     text-align: center;
     text-shadow: 2px 2px 0 #3f3f15;
 }
@@ -725,7 +1115,7 @@ canvas {
 .avatar-hint {
     margin: 0;
     color: rgba(255, 255, 255, 0.75);
-    font-size: 20px;
+    font-size: 17px;
     text-align: center;
 }
 
@@ -742,31 +1132,37 @@ canvas {
 
 .settings-screen {
     justify-content: center;
-    gap: 18px;
-    padding: 16px;
+    gap: 10px;
+    padding: calc(10px + var(--safe-top)) calc(16px + var(--safe-right)) calc(10px + var(--safe-bottom))
+        calc(16px + var(--safe-left));
 }
 
 .settings-panel {
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 12px;
-    width: min(400px, calc(100vw - 32px));
-    padding: 18px 20px 16px;
+    gap: 8px;
+    width: min(580px, 100%);
+    padding: 12px 14px;
 }
 
 .settings-label {
     margin: 0;
     color: rgba(255, 255, 255, 0.75);
-    font-size: 22px;
+    font-size: 20px;
     text-align: center;
 }
 
 .quality-options {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
     width: 100%;
+}
+
+.mc-btn.quality-option {
+    padding: 0 8px;
+    font-size: clamp(16px, 2.4vw, 20px);
 }
 
 /* the chosen preset stays lit like a hovered button and gets a check mark */
@@ -784,31 +1180,32 @@ canvas {
 }
 
 .settings-hint {
-    min-height: 2.4em;
+    min-height: 2.2em;
     margin: 0;
     color: var(--cream);
-    font-size: 20px;
+    font-size: 18px;
     line-height: 1.2;
     text-align: center;
 }
 
 .settings-screen > .mc-btn {
-    width: min(400px, calc(100vw - 32px));
+    width: min(360px, calc(100vw - 32px - var(--safe-left) - var(--safe-right)));
 }
 
 /* goodbye */
 
 .goodbye-screen {
     justify-content: center;
-    gap: 12px;
-    padding: 16px;
+    gap: 10px;
+    padding: calc(12px + var(--safe-top)) calc(16px + var(--safe-right)) calc(12px + var(--safe-bottom))
+        calc(16px + var(--safe-left));
     text-align: center;
 }
 
 .goodbye-title {
     margin: 0;
     color: var(--pink-soft);
-    font-size: clamp(40px, 7vw, 72px);
+    font-size: clamp(32px, 6vw, 48px);
     font-weight: 400;
     text-shadow:
         3px 3px 0 var(--pink-deep),
@@ -822,26 +1219,410 @@ canvas {
 }
 
 .goodbye-sub {
-    margin: 0 0 12px;
+    margin: 0 0 8px;
     color: var(--cream);
     font-family: var(--font-hand);
-    font-size: 30px;
+    font-size: clamp(22px, 3.5vw, 30px);
 }
 
 .goodbye-screen .mc-btn {
-    width: min(400px, calc(100vw - 32px));
+    width: min(360px, calc(100vw - 32px - var(--safe-left) - var(--safe-right)));
 }
 
-@media (max-width: 640px) {
+/* --- progressive enhancement: tablets & small laptops ------------------ */
+
+@media (min-height: 520px) and (min-width: 720px) {
+    .hud {
+        font-size: 20px;
+    }
+
+    .title-screen {
+        gap: clamp(22px, 5vh, 44px);
+        padding-top: max(5vh, calc(20px + var(--safe-top)));
+    }
+
+    .title-screen:has(.install-banner:not(.hidden)) {
+        gap: clamp(16px, 3.5vh, 30px);
+        padding-top: max(4vh, calc(16px + var(--safe-top)));
+    }
+
+    .logo-art,
+    .title-screen:has(.install-banner:not(.hidden)) .logo-art {
+        width: min(580px, 76vw);
+        max-height: none;
+    }
+
+    .edition,
+    .title-screen:has(.install-banner:not(.hidden)) .edition {
+        font-size: clamp(20px, 2.8vw, 30px);
+        letter-spacing: 0.3em;
+    }
+
     .splash {
-        top: 92%;
-        left: 70%;
+        left: 94%;
+        font-size: calc(clamp(18px, 2.4vw, 26px) * min(1, 24 / var(--len, 24)));
+        rotate: -20deg;
     }
+
+    .menu-buttons,
+    .mc-row,
+    .title-screen:has(.install-banner:not(.hidden)) .menu-buttons {
+        gap: 10px;
+        width: min(400px, calc(100vw - 32px));
+    }
+
+    .install-banner {
+        gap: 12px;
+        width: min(520px, calc(100vw - 32px));
+        padding: 8px 10px 8px 12px;
+    }
+
+    .install-icon {
+        flex-basis: 28px;
+        width: 28px;
+        height: 28px;
+    }
+
+    .install-title {
+        font-size: 22px;
+    }
+
+    .install-sub {
+        font-size: 17px;
+    }
+
+    .mc-btn.install-cta {
+        min-height: 40px;
+        height: 40px;
+        padding: 0 14px;
+        font-size: 22px;
+    }
+
+    .install-dismiss {
+        flex-basis: 40px;
+        width: 40px;
+        height: 40px;
+    }
+
+    .mc-btn {
+        font-size: 26px;
+    }
+
+    .screen-title {
+        font-size: 32px;
+    }
+
+    .photos-screen {
+        gap: 12px;
+        padding: 20px 16px;
+    }
+
+    .photos-panel {
+        padding: 16px;
+    }
+
+    .thumbs {
+        grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+        gap: 16px;
+    }
+
+    .photos-note {
+        font-size: 19px;
+    }
+
     .avatar-screen {
-        align-items: flex-end;
-        justify-content: center;
+        padding: 16px max(16px, 5vw);
     }
-    .menu[data-screen='avatar'] .menu-shade {
-        background: linear-gradient(180deg, rgba(16, 6, 12, 0) 45%, rgba(16, 6, 12, 0.6) 100%);
+
+    .avatar-panel {
+        gap: 10px;
+        width: min(340px, 42vw);
+        padding: 18px;
+    }
+
+    .skin-name {
+        font-size: 28px;
+    }
+
+    .skin-count,
+    .avatar-hint {
+        font-size: 19px;
+    }
+
+    .polaroid {
+        max-width: min(74vw, 640px);
+        padding: 14px 14px 12px;
+    }
+
+    .polaroid img {
+        max-height: 58dvh;
+    }
+
+    .polaroid .caption {
+        margin: 12px 6px 2px;
+        font-size: clamp(24px, 3.2vw, 36px);
+    }
+
+    .polaroid .date {
+        font-size: 20px;
+    }
+
+    .nav {
+        width: 54px;
+        height: 54px;
+        font-size: 36px;
+    }
+
+    .close {
+        font-size: 22px;
+    }
+
+    .counter {
+        font-size: 22px;
+    }
+}
+
+/* --- progressive enhancement: desktop ---------------------------------- */
+
+@media (min-height: 640px) and (min-width: 1024px) {
+    .hud {
+        font-size: 22px;
+    }
+
+    .prompt {
+        top: calc(50% + 28px);
+    }
+
+    .overlay.pause {
+        gap: 22px;
+    }
+
+    .lightbox {
+        padding: 16px;
+    }
+
+    .polaroid {
+        max-width: min(78vw, 720px);
+        max-height: none;
+        padding: 18px 18px 14px;
+        box-shadow:
+            0 30px 70px rgba(0, 0, 0, 0.65),
+            0 0 0 1px rgba(0, 0, 0, 0.2);
+    }
+
+    .polaroid img {
+        width: 100%;
+        max-height: 62vh;
+    }
+
+    .polaroid .caption {
+        margin: 16px 6px 2px;
+        font-size: clamp(26px, 3.4vw, 40px);
+        line-height: 1.15;
+    }
+
+    .polaroid .date {
+        margin: 0 0 4px;
+        font-size: 22px;
+    }
+
+    .polaroid .pin {
+        top: -14px;
+        width: 30px;
+        height: 30px;
+    }
+
+    .nav {
+        width: 64px;
+        height: 64px;
+        border-width: 3px;
+        font-size: 40px;
+    }
+
+    .nav.prev {
+        left: max(16px, calc(50% - min(39vw, 360px) - 90px));
+    }
+
+    .nav.next {
+        right: max(16px, calc(50% - min(39vw, 360px) - 90px));
+    }
+
+    .close {
+        top: 16px;
+        right: 18px;
+        min-height: 0;
+        padding: 4px 14px;
+        border-width: 3px;
+        font-size: 24px;
+    }
+
+    .counter {
+        bottom: 18px;
+        font-size: 24px;
+    }
+
+    .toast {
+        top: 18px;
+        padding: 6px 16px;
+    }
+
+    .title-screen {
+        justify-content: flex-start;
+        gap: clamp(26px, 7vh, 70px);
+        padding: max(7vh, 28px) 16px 16px;
+    }
+
+    .title-screen:has(.install-banner:not(.hidden)) {
+        gap: clamp(20px, 4.5vh, 42px);
+        padding: max(5vh, 24px) 16px 16px;
+    }
+
+    .logo-art,
+    .title-screen:has(.install-banner:not(.hidden)) .logo-art {
+        width: min(760px, 88vw);
+        filter: drop-shadow(0 10px 18px rgba(0, 0, 0, 0.45));
+    }
+
+    .edition,
+    .title-screen:has(.install-banner:not(.hidden)) .edition {
+        margin-top: -0.2em;
+        padding-left: 0.32em;
+        font-size: clamp(22px, 3.2vw, 36px);
+        letter-spacing: 0.32em;
+    }
+
+    .install-banner {
+        width: min(560px, calc(100vw - 32px));
+        padding: 10px 12px 10px 14px;
+    }
+
+    .install-title {
+        font-size: 24px;
+    }
+
+    .install-sub {
+        font-size: 18px;
+    }
+
+    .mc-btn.install-cta {
+        min-height: 44px;
+        height: 44px;
+        padding: 0 16px;
+        font-size: 24px;
+    }
+
+    .splash {
+        top: 50%;
+        left: 94%;
+        font-size: calc(clamp(20px, 2.6vw, 30px) * min(1, 24 / var(--len, 24)));
+    }
+
+    .screen-title {
+        font-size: 34px;
+    }
+
+    .photos-screen {
+        padding: 24px 16px;
+    }
+
+    .photos-panel {
+        flex: 0 1 auto;
+        height: min(58vh, 540px);
+    }
+
+    .thumbs {
+        grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+        gap: 18px;
+    }
+
+    .thumb {
+        padding: 8px 8px 4px;
+    }
+
+    .thumb input {
+        margin-top: 6px;
+        padding: 0 2px;
+        font-size: 22px;
+    }
+
+    .photos-empty {
+        font-size: 26px;
+    }
+
+    .photos-note {
+        font-size: 20px;
+    }
+
+    .avatar-screen {
+        padding: 16px max(16px, 6vw);
+    }
+
+    .avatar-panel {
+        gap: 12px;
+        width: min(360px, 100%);
+        padding: 20px;
+    }
+
+    .skin-picker {
+        gap: 10px;
+    }
+
+    .skin-name {
+        font-size: 30px;
+    }
+
+    .skin-count,
+    .avatar-hint {
+        font-size: 20px;
+    }
+
+    .settings-screen {
+        gap: 18px;
+        padding: 16px;
+    }
+
+    .settings-panel {
+        gap: 12px;
+        width: min(400px, calc(100vw - 32px));
+        padding: 18px 20px 16px;
+    }
+
+    .settings-label {
+        font-size: 22px;
+    }
+
+    .quality-options {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+    }
+
+    .mc-btn.quality-option {
+        padding: 0 14px;
+        font-size: 26px;
+    }
+
+    .settings-hint {
+        min-height: 2.4em;
+        font-size: 20px;
+    }
+
+    .settings-screen > .mc-btn,
+    .goodbye-screen .mc-btn {
+        width: min(400px, calc(100vw - 32px));
+    }
+
+    .goodbye-screen {
+        gap: 12px;
+        padding: 16px;
+    }
+
+    .goodbye-title {
+        font-size: clamp(40px, 7vw, 72px);
+    }
+
+    .goodbye-sub {
+        margin-bottom: 12px;
+        font-size: 30px;
     }
 }

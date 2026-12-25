@@ -10,6 +10,8 @@ declare module 'playcanvas/scripts/esm/first-person-controller.mjs' {
 
         lookSens: number;
 
+        mobileTurnSpeed: number;
+
         speedGround: number;
 
         speedAir: number;

@@ -5,6 +5,9 @@ import { FirstPersonController } from 'playcanvas/scripts/esm/first-person-contr
 /** Look sensitivity in degrees per mouse pixel, independent of frame rate. */
 const LOOK_DEGREES_PER_PIXEL = 0.07;
 
+/** Look sensitivity in degrees per touch drag pixel, independent of frame rate. */
+const LOOK_DEGREES_PER_TOUCH_PIXEL = 0.22;
+
 /** A single mouse event never moves this far; larger deltas are browser spikes. */
 const MAX_MOUSE_DELTA = 300;
 
@@ -38,6 +41,8 @@ const installMouseGuard = (canvas: HTMLCanvasElement) => {
 /** The camera's resting place inside the capsule, in first person. */
 export const EYE_HEIGHT = 0.7;
 
+export type JoystickListener = (bx: number, by: number, sx: number, sy: number) => void;
+
 export type Player = {
     entity: Entity;
     camera: Entity;
@@ -50,6 +55,10 @@ export type Player = {
      * owns the camera rotation, so the menu camera can move it freely.
      */
     setInputEnabled(enabled: boolean): void;
+    /** Subscribes to PlayCanvas's left virtual joystick screen-space coordinates. */
+    onJoystickLeft(listener: JoystickListener): () => void;
+    /** Triggers the same grounded jump impulse as Space. */
+    triggerJump(): void;
     /** Horizontal speed in units per second, read from the rigid body. */
     speed(): number;
     grounded(): boolean;
@@ -100,12 +109,13 @@ export const createPlayer = (app: AppBase, position: Vec3, yaw: number): Player 
         }
     }) as unknown as FirstPersonController;
 
-    // The engine controller multiplies mouse deltas by `lookSens * 60 * dt`, which makes the look
-    // speed depend on frame time: a hitch (shader compile, photo upload) turns the mouse movement
-    // accumulated during it into a jump. Rescale per frame so one pixel is always the same angle.
+    // The engine controller multiplies mouse deltas by `lookSens * 60 * dt` and touch drag deltas
+    // by `mobileTurnSpeed * dt`, which makes look speed depend on frame time. Rescale both per
+    // frame so one pixel of movement is always the same rotation angle.
     const originalUpdate = controller.update!.bind(controller);
     controller.update = (dt: number) => {
         controller.lookSens = dt > 0 ? LOOK_DEGREES_PER_PIXEL / (60 * dt) : 0;
+        controller.mobileTurnSpeed = dt > 0 ? LOOK_DEGREES_PER_TOUCH_PIXEL / dt : 0;
         originalUpdate(dt);
     };
 
@@ -145,6 +155,17 @@ export const createPlayer = (app: AppBase, position: Vec3, yaw: number): Player 
                 internals._jumping = false;
             }
             controller.enabled = enabled;
+        },
+        onJoystickLeft(listener) {
+            app.on('joystick:left', listener);
+            return () => app.off('joystick:left', listener);
+        },
+        triggerJump() {
+            if (!controller.enabled || !internals._grounded || internals._jumping) {
+                return;
+            }
+            internals._jumping = true;
+            entity.rigidbody!.applyImpulse(0, controller.jumpForce, 0);
         },
         speed() {
             velocity.copy(entity.rigidbody!.linearVelocity);

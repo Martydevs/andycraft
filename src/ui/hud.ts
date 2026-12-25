@@ -1,10 +1,17 @@
 import type { GameState } from '../game-state';
 import type { Memory } from '../memories/manifest';
 
+import type { InputMode } from './input-mode';
+
+const SWIPE_MIN_X = 45;
+
 export type Hud = {
     setState(state: GameState): void;
-    /** Heart crosshair and the "Clic para ver" prompt. */
+    setInputMode(mode: InputMode): void;
+    /** Heart crosshair and the inspect prompt. */
     setHover(hovering: boolean): void;
+    /** Updates the virtual left joystick visual; negative coordinates hide it. */
+    setJoystick(bx: number, by: number, sx: number, sy: number): void;
     showMemory(memory: Memory, index: number, total: number): void;
     setMusic(enabled: boolean, available: boolean): void;
     toast(text: string, ms?: number): void;
@@ -13,14 +20,52 @@ export type Hud = {
     onClose(fn: () => void): void;
     onPrev(fn: () => void): void;
     onNext(fn: () => void): void;
+    onInspect(fn: () => void): void;
+    onJump(fn: () => void): void;
+    onPause(fn: () => void): void;
+    onCameraToggle(fn: () => void): void;
+    onMusicToggle(fn: () => void): void;
 };
 
 const TEMPLATE = `
 <div class="hud">
     <div class="crosshair hidden" data-crosshair></div>
-    <div class="prompt" data-prompt>Clic para ver</div>
+    <button type="button" class="prompt" data-prompt>Clic para ver</button>
     <div class="hint hidden" data-hint><kbd>M</kbd> <span data-music>música</span></div>
     <div class="toast" data-toast></div>
+
+    <div class="touch-controls hidden" data-touch-controls>
+        <div class="joystick" data-joystick aria-hidden="true">
+            <div class="joystick-thumb" data-joystick-thumb></div>
+        </div>
+        <div class="touch-top-actions">
+            <button type="button" class="touch-btn" data-touch-camera aria-label="Cambiar cámara">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M4 7h3l2-2h6l2 2h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1z" />
+                    <circle cx="12" cy="13" r="3.5" />
+                </svg>
+            </button>
+            <button type="button" class="touch-btn" data-touch-music aria-label="Alternar música">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M9 18V6l11-2v12" />
+                    <circle cx="6" cy="18" r="3" />
+                    <circle cx="17" cy="16" r="3" />
+                </svg>
+            </button>
+            <button type="button" class="touch-btn" data-touch-pause aria-label="Pausa">
+                <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                    <rect x="6" y="5" width="4" height="14" rx="1" />
+                    <rect x="14" y="5" width="4" height="14" rx="1" />
+                </svg>
+            </button>
+        </div>
+        <button type="button" class="touch-btn touch-jump" data-touch-jump aria-label="Saltar">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 19V5" />
+                <path d="M6 11l6-6 6 6" />
+            </svg>
+        </button>
+    </div>
 
     <div class="overlay pause hidden-soft" data-pause>
         <h2 class="screen-title">Juego en pausa</h2>
@@ -55,12 +100,20 @@ export const createHud = (): Hud => {
     const q = <T extends HTMLElement>(selector: string) => document.querySelector<T>(`.hud ${selector}`)!;
 
     const crosshair = q('[data-crosshair]');
-    const prompt = q('[data-prompt]');
+    const prompt = q<HTMLButtonElement>('[data-prompt]');
     const hint = q('[data-hint]');
     const musicLabel = q('[data-music]');
     const toastEl = q('[data-toast]');
+    const touchControls = q('[data-touch-controls]');
+    const joystick = q('[data-joystick]');
+    const joystickThumb = q('[data-joystick-thumb]');
+    const touchCameraBtn = q<HTMLButtonElement>('[data-touch-camera]');
+    const touchMusicBtn = q<HTMLButtonElement>('[data-touch-music]');
+    const touchPauseBtn = q<HTMLButtonElement>('[data-touch-pause]');
+    const touchJumpBtn = q<HTMLButtonElement>('[data-touch-jump]');
     const pause = q('[data-pause]');
     const lightbox = q('[data-lightbox]');
+    const closeBtn = q<HTMLButtonElement>('[data-close]');
     const photo = q<HTMLImageElement>('[data-photo]');
     const caption = q('[data-caption]');
     const date = q('[data-date]');
@@ -71,16 +124,94 @@ export const createHud = (): Hud => {
         toMenu: [] as (() => void)[],
         close: [] as (() => void)[],
         prev: [] as (() => void)[],
-        next: [] as (() => void)[]
+        next: [] as (() => void)[],
+        inspect: [] as (() => void)[],
+        jump: [] as (() => void)[],
+        pause: [] as (() => void)[],
+        cameraToggle: [] as (() => void)[],
+        musicToggle: [] as (() => void)[]
     };
     const fire = (key: keyof typeof handlers) => handlers[key].forEach((fn) => fn());
 
+    const setJoystick = (bx: number, by: number, sx: number, sy: number) => {
+        if (bx < 0 || by < 0) {
+            joystick.classList.remove('active');
+            return;
+        }
+        joystick.classList.add('active');
+        joystick.style.left = `${bx}px`;
+        joystick.style.top = `${by}px`;
+        joystickThumb.style.transform = `translate3d(${sx - bx}px, ${sy - by}px, 0)`;
+    };
+
+    const stopPointer = (event: PointerEvent) => {
+        event.stopPropagation();
+    };
+
+    prompt.addEventListener('pointerdown', stopPointer);
+    prompt.addEventListener('click', () => {
+        if (prompt.classList.contains('visible')) {
+            fire('inspect');
+        }
+    });
+
+    touchCameraBtn.addEventListener('pointerdown', stopPointer);
+    touchCameraBtn.addEventListener('click', () => fire('cameraToggle'));
+
+    touchMusicBtn.addEventListener('pointerdown', stopPointer);
+    touchMusicBtn.addEventListener('click', () => fire('musicToggle'));
+
+    touchPauseBtn.addEventListener('pointerdown', stopPointer);
+    touchPauseBtn.addEventListener('click', () => fire('pause'));
+
+    touchJumpBtn.addEventListener('pointerdown', (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        fire('jump');
+    });
+
     q('[data-resume]').addEventListener('click', () => fire('resume'));
     q('[data-to-menu]').addEventListener('click', () => fire('toMenu'));
-    q('[data-close]').addEventListener('click', () => fire('close'));
+    closeBtn.addEventListener('click', () => fire('close'));
     q('[data-prev]').addEventListener('click', () => fire('prev'));
     q('[data-next]').addEventListener('click', () => fire('next'));
+
+    let swipeId: number | null = null;
+    let swipeStartX = 0;
+    let swipeStartY = 0;
+    let suppressBackdropClick = false;
+
+    lightbox.addEventListener('pointerdown', (event) => {
+        if ((event.target as HTMLElement).closest('button')) {
+            return;
+        }
+        swipeId = event.pointerId;
+        swipeStartX = event.clientX;
+        swipeStartY = event.clientY;
+    });
+    lightbox.addEventListener('pointerup', (event) => {
+        if (event.pointerId !== swipeId) {
+            return;
+        }
+        swipeId = null;
+        const dx = event.clientX - swipeStartX;
+        const dy = event.clientY - swipeStartY;
+        if (Math.abs(dx) >= SWIPE_MIN_X && Math.abs(dx) > Math.abs(dy) * 1.2) {
+            suppressBackdropClick = true;
+            window.setTimeout(() => {
+                suppressBackdropClick = false;
+            }, 0);
+            fire(dx < 0 ? 'next' : 'prev');
+        }
+    });
+    lightbox.addEventListener('pointercancel', () => {
+        swipeId = null;
+    });
+
     lightbox.addEventListener('click', (event) => {
+        if (suppressBackdropClick) {
+            return;
+        }
         if (event.target === lightbox) {
             fire('close');
         }
@@ -93,15 +224,23 @@ export const createHud = (): Hud => {
             pause.classList.toggle('hidden-soft', state !== 'paused');
             lightbox.classList.toggle('hidden-soft', state !== 'viewing');
             crosshair.classList.toggle('hidden', state !== 'playing');
+            touchControls.classList.toggle('hidden', state !== 'playing');
             hint.classList.toggle('hidden', state === 'menu');
             if (state !== 'playing') {
                 prompt.classList.remove('visible');
+                setJoystick(-1, -1, -1, -1);
             }
+        },
+        setInputMode(mode) {
+            const touch = mode === 'touch';
+            prompt.textContent = touch ? 'Toca para ver' : 'Clic para ver';
+            closeBtn.textContent = touch ? 'Cerrar' : 'Cerrar (Esc)';
         },
         setHover(hovering) {
             crosshair.classList.toggle('heart', hovering);
             prompt.classList.toggle('visible', hovering);
         },
+        setJoystick,
         showMemory(memory, index, total) {
             photo.src = memory.url ?? PLACEHOLDER_IMG;
             photo.classList.toggle('placeholder', !memory.url);
@@ -114,6 +253,12 @@ export const createHud = (): Hud => {
         setMusic(enabled, available) {
             musicLabel.textContent = available ? (enabled ? 'música' : 'música apagada') : 'sin música';
             musicLabel.classList.toggle('muted', !enabled || !available);
+            touchMusicBtn.classList.toggle('muted', !enabled || !available);
+            touchMusicBtn.setAttribute('aria-pressed', String(enabled && available));
+            touchMusicBtn.setAttribute(
+                'aria-label',
+                available ? (enabled ? 'Apagar música' : 'Encender música') : 'Sin música'
+            );
         },
         toast(text, ms = 2200) {
             toastEl.textContent = text;
@@ -125,6 +270,11 @@ export const createHud = (): Hud => {
         onToMenu: (fn) => handlers.toMenu.push(fn),
         onClose: (fn) => handlers.close.push(fn),
         onPrev: (fn) => handlers.prev.push(fn),
-        onNext: (fn) => handlers.next.push(fn)
+        onNext: (fn) => handlers.next.push(fn),
+        onInspect: (fn) => handlers.inspect.push(fn),
+        onJump: (fn) => handlers.jump.push(fn),
+        onPause: (fn) => handlers.pause.push(fn),
+        onCameraToggle: (fn) => handlers.cameraToggle.push(fn),
+        onMusicToggle: (fn) => handlers.musicToggle.push(fn)
     };
 };
