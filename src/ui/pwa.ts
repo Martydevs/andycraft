@@ -62,7 +62,9 @@ const registerServiceWorker = () => {
         return;
     }
     const register = () => {
-        navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {});
+        navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {
+            // service worker registration is best-effort
+        });
     };
     if (document.readyState === 'complete') {
         register();

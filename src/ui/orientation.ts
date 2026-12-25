@@ -78,7 +78,9 @@ export const createOrientationGuard = (): OrientationGuard => {
             try {
                 const result = orientation?.lock?.('landscape');
                 if (result && typeof result.catch === 'function') {
-                    result.catch(() => {});
+                    result.catch(() => {
+                        // unsupported or rejected outside fullscreen (e.g. iOS Safari)
+                    });
                 }
             } catch {
                 // unsupported or rejected outside fullscreen (e.g. iOS Safari)
