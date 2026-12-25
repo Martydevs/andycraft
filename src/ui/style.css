@@ -1,22 +1,4 @@
-:root {
-    --pink: #ff7aa2;
-    --pink-soft: #ffc2d4;
-    --pink-deep: #c9466f;
-    --cream: #fff4ec;
-    --ink: #3b1f2b;
-    --plate: rgba(59, 31, 43, 0.72);
-    --font-ui: 'VT323', 'Courier New', monospace;
-    --font-hand: 'Caveat', 'Segoe Script', cursive;
-    --safe-top: env(safe-area-inset-top, 0px);
-    --safe-right: env(safe-area-inset-right, 0px);
-    --safe-bottom: env(safe-area-inset-bottom, 0px);
-    --safe-left: env(safe-area-inset-left, 0px);
-}
-
-* {
-    box-sizing: border-box;
-    -webkit-tap-highlight-color: transparent;
-}
+@import './mc-theme.css';
 
 html,
 body,
@@ -45,10 +27,6 @@ canvas {
     display: block;
     outline: none;
     touch-action: none;
-}
-
-.hidden {
-    display: none !important;
 }
 
 body[data-input='touch'] .desktop-only {
@@ -518,32 +496,12 @@ body:not([data-input='touch']) .touch-controls {
     font-size: 18px;
 }
 
-/* --- toast ------------------------------------------------------------- */
-
-.toast {
-    position: absolute;
-    top: calc(12px + var(--safe-top));
-    left: 50%;
-    max-width: min(560px, calc(100vw - 32px - var(--safe-left) - var(--safe-right)));
-    padding: 5px 14px;
-    translate: -50%;
-    border-radius: 6px;
-    background: var(--plate);
-    color: var(--pink-soft);
-    text-align: center;
-    text-shadow: 0 1px 0 #000;
-    opacity: 0;
-    transition: opacity 0.3s;
-}
+/* --- toast (touch override; base in mc-theme.css) ---------------------- */
 
 body[data-input='touch'] .toast {
     top: auto;
     bottom: calc(16px + var(--safe-bottom));
     max-width: calc(100vw - 180px - var(--safe-left) - var(--safe-right));
-}
-
-.toast.visible {
-    opacity: 1;
 }
 
 /* --- landscape orientation guard --------------------------------------- */
@@ -661,7 +619,6 @@ body[data-input='touch'] .toast {
         backdrop-filter 0.5s;
 }
 
-.menu[data-screen='photos'] .menu-shade,
 .menu[data-screen='settings'] .menu-shade {
     background: rgba(16, 6, 12, 0.66);
     backdrop-filter: blur(5px);
@@ -720,35 +677,6 @@ body[data-input='touch'] .toast {
     gap: 6px;
 }
 
-.logo {
-    position: relative;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    flex: 0 0 auto;
-}
-
-.logo-art {
-    width: min(380px, 60vw);
-    max-height: 18dvh;
-    height: auto;
-    object-fit: contain;
-    image-rendering: pixelated;
-    filter: drop-shadow(0 8px 14px rgba(0, 0, 0, 0.45));
-}
-
-.edition {
-    margin-top: -0.15em;
-    padding-left: 0.26em;
-    color: var(--cream);
-    font-size: clamp(15px, 2.3vw, 22px);
-    letter-spacing: 0.26em;
-    text-transform: uppercase;
-    text-shadow:
-        2px 2px 0 var(--pink-deep),
-        0 0 12px rgba(255, 122, 162, 0.7);
-}
-
 .splash {
     position: absolute;
     top: 48%;
@@ -773,19 +701,11 @@ body[data-input='touch'] .toast {
     }
 }
 
-.menu-buttons,
-.mc-row {
+.menu-buttons {
     display: flex;
+    flex-direction: column;
     gap: 8px;
     width: min(360px, calc(100vw - 32px - var(--safe-left) - var(--safe-right)));
-}
-
-.menu-buttons {
-    flex-direction: column;
-}
-
-.mc-row .mc-btn {
-    flex: 1 1 0;
 }
 
 /* PWA install banner on title screen */
@@ -873,196 +793,6 @@ body[data-input='touch'] .toast {
     border-color: var(--pink);
     background: rgba(201, 70, 111, 0.6);
     outline: none;
-}
-
-/* grey stone buttons: the stone tile comes from the block atlas (--btn-stone on :root, set by menu.ts) */
-.mc-btn {
-    min-height: 44px;
-    height: 44px;
-    padding: 0 12px;
-    border: 2px solid #000;
-    background:
-        linear-gradient(180deg, rgba(255, 255, 255, 0.1), rgba(0, 0, 0, 0.16)),
-        var(--btn-stone, none) 0 0 / 48px 48px repeat,
-        #7d7d7d;
-    box-shadow:
-        inset 2px 2px 0 rgba(255, 255, 255, 0.34),
-        inset -2px -3px 0 rgba(0, 0, 0, 0.38);
-    color: #fff;
-    font-family: var(--font-ui);
-    font-size: 21px;
-    line-height: 1;
-    white-space: nowrap;
-    text-shadow: 2px 2px 0 #3f3f3f;
-    image-rendering: pixelated;
-    cursor: pointer;
-    touch-action: manipulation;
-}
-
-.mc-btn:hover,
-.mc-btn:focus-visible {
-    border-color: var(--cream);
-    outline: none;
-    background:
-        linear-gradient(180deg, rgba(255, 122, 162, 0.5), rgba(201, 70, 111, 0.55)),
-        var(--btn-stone, none) 0 0 / 48px 48px repeat,
-        #b0707f;
-    color: #ffffa0;
-}
-
-.mc-btn:active {
-    box-shadow:
-        inset -2px -2px 0 rgba(255, 255, 255, 0.25),
-        inset 2px 3px 0 rgba(0, 0, 0, 0.4);
-}
-
-.mc-btn.wide {
-    width: 100%;
-}
-
-.mc-btn.square {
-    flex: 0 0 44px;
-    width: 44px;
-    padding: 0;
-}
-
-.screen-title {
-    margin: 0;
-    color: #fff;
-    font-size: 26px;
-    font-weight: 400;
-    text-shadow: 2px 2px 0 #3f3f3f;
-}
-
-.mc-panel {
-    border: 2px solid rgba(255, 255, 255, 0.2);
-    background: rgba(0, 0, 0, 0.55);
-    box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.6);
-}
-
-/* photos */
-
-.photos-screen {
-    justify-content: center;
-    gap: 8px;
-    padding: calc(10px + var(--safe-top)) calc(14px + var(--safe-right)) calc(10px + var(--safe-bottom))
-        calc(14px + var(--safe-left));
-}
-
-.photos-panel {
-    position: relative;
-    flex: 1 1 auto;
-    min-height: 0;
-    width: min(880px, 100%);
-    max-height: 540px;
-    padding: 12px;
-    overflow-y: auto;
-    -webkit-overflow-scrolling: touch;
-    transition:
-        border-color 0.15s,
-        background 0.15s;
-}
-
-.photos-screen.dragging .photos-panel {
-    border-color: var(--pink);
-    background: rgba(90, 24, 48, 0.62);
-}
-
-.thumbs {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
-    gap: 14px;
-}
-
-.thumb {
-    position: relative;
-    margin: 0;
-    padding: 6px 6px 4px;
-    background: #fffaf3;
-    box-shadow: 0 6px 14px rgba(0, 0, 0, 0.45);
-}
-
-.thumb:nth-child(3n + 1) {
-    rotate: -1.5deg;
-}
-
-.thumb:nth-child(3n + 2) {
-    rotate: 1deg;
-}
-
-.thumb img {
-    display: block;
-    width: 100%;
-    aspect-ratio: 1;
-    object-fit: cover;
-    background: #f1e6dc;
-}
-
-.thumb input {
-    width: 100%;
-    margin-top: 4px;
-    padding: 2px;
-    border: none;
-    border-bottom: 1px dashed rgba(59, 31, 43, 0.35);
-    outline: none;
-    background: transparent;
-    color: var(--ink);
-    font-family: var(--font-hand);
-    font-size: clamp(18px, 2.2vw, 22px);
-    -webkit-user-select: text;
-    user-select: text;
-}
-
-.thumb-remove {
-    position: absolute;
-    top: -10px;
-    right: -10px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 36px;
-    height: 36px;
-    padding: 0;
-    border: 2px solid #000;
-    border-radius: 50%;
-    background: var(--pink-deep);
-    color: #fff;
-    font-family: var(--font-ui);
-    font-size: 24px;
-    line-height: 1;
-    cursor: pointer;
-    touch-action: manipulation;
-}
-
-.thumb-remove:hover,
-.thumb-remove:active {
-    background: var(--pink);
-}
-
-.photos-empty {
-    position: absolute;
-    inset: 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    margin: 0;
-    padding: 16px;
-    color: rgba(255, 255, 255, 0.72);
-    font-size: 22px;
-    text-align: center;
-    pointer-events: none;
-}
-
-.photos-note {
-    margin: 0;
-    color: rgba(255, 255, 255, 0.75);
-    font-size: 16px;
-    text-align: center;
-}
-
-.photos-screen .mc-row {
-    flex: 0 0 auto;
-    width: min(460px, 100%);
 }
 
 /* avatar */
@@ -1246,13 +976,11 @@ body[data-input='touch'] .toast {
         padding-top: max(4vh, calc(16px + var(--safe-top)));
     }
 
-    .logo-art,
     .title-screen:has(.install-banner:not(.hidden)) .logo-art {
         width: min(580px, 76vw);
         max-height: none;
     }
 
-    .edition,
     .title-screen:has(.install-banner:not(.hidden)) .edition {
         font-size: clamp(20px, 2.8vw, 30px);
         letter-spacing: 0.3em;
@@ -1265,7 +993,6 @@ body[data-input='touch'] .toast {
     }
 
     .menu-buttons,
-    .mc-row,
     .title-screen:has(.install-banner:not(.hidden)) .menu-buttons {
         gap: 10px;
         width: min(400px, calc(100vw - 32px));
@@ -1302,32 +1029,6 @@ body[data-input='touch'] .toast {
         flex-basis: 40px;
         width: 40px;
         height: 40px;
-    }
-
-    .mc-btn {
-        font-size: 26px;
-    }
-
-    .screen-title {
-        font-size: 32px;
-    }
-
-    .photos-screen {
-        gap: 12px;
-        padding: 20px 16px;
-    }
-
-    .photos-panel {
-        padding: 16px;
-    }
-
-    .thumbs {
-        grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
-        gap: 16px;
-    }
-
-    .photos-note {
-        font-size: 19px;
     }
 
     .avatar-screen {
@@ -1461,11 +1162,6 @@ body[data-input='touch'] .toast {
         font-size: 24px;
     }
 
-    .toast {
-        top: 18px;
-        padding: 6px 16px;
-    }
-
     .title-screen {
         justify-content: flex-start;
         gap: clamp(26px, 7vh, 70px);
@@ -1477,13 +1173,11 @@ body[data-input='touch'] .toast {
         padding: max(5vh, 24px) 16px 16px;
     }
 
-    .logo-art,
     .title-screen:has(.install-banner:not(.hidden)) .logo-art {
         width: min(760px, 88vw);
         filter: drop-shadow(0 10px 18px rgba(0, 0, 0, 0.45));
     }
 
-    .edition,
     .title-screen:has(.install-banner:not(.hidden)) .edition {
         margin-top: -0.2em;
         padding-left: 0.32em;
@@ -1515,42 +1209,6 @@ body[data-input='touch'] .toast {
         top: 50%;
         left: 94%;
         font-size: calc(clamp(20px, 2.6vw, 30px) * min(1, 24 / var(--len, 24)));
-    }
-
-    .screen-title {
-        font-size: 34px;
-    }
-
-    .photos-screen {
-        padding: 24px 16px;
-    }
-
-    .photos-panel {
-        flex: 0 1 auto;
-        height: min(58vh, 540px);
-    }
-
-    .thumbs {
-        grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-        gap: 18px;
-    }
-
-    .thumb {
-        padding: 8px 8px 4px;
-    }
-
-    .thumb input {
-        margin-top: 6px;
-        padding: 0 2px;
-        font-size: 22px;
-    }
-
-    .photos-empty {
-        font-size: 26px;
-    }
-
-    .photos-note {
-        font-size: 20px;
     }
 
     .avatar-screen {

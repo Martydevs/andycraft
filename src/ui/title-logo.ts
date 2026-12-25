@@ -1,4 +1,4 @@
-import { paintAtlas, ATLAS_TILES, TILE, TILE_PX } from '../world/atlas';
+import { paintAtlas, ATLAS_TILES, TILE, TILE_PX } from '../world/atlas-paint';
 
 import { GLYPH_H, GLYPH_W, PIXEL_FONT } from './pixel-font';
 

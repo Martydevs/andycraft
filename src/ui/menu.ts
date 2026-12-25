@@ -1,14 +1,12 @@
-import type { MemoryStore } from '../memories/uploads';
-import { CAPTION_MAX } from '../memories/uploads';
 import type { QualityLevel } from '../scene/quality';
 import { QUALITY_LEVELS } from '../scene/quality';
-import { TILE } from '../world/atlas';
+import { TILE } from '../world/atlas-paint';
 
 import type { InstallBannerMode } from './pwa';
 import { pickSplash } from './splashes';
 import { atlasTile, drawTitleLogo } from './title-logo';
 
-export type MenuScreen = 'title' | 'photos' | 'avatar' | 'settings' | 'goodbye';
+export type MenuScreen = 'title' | 'avatar' | 'settings' | 'goodbye';
 
 /** Spanish names and one-line descriptions of the graphics presets, in menu order. */
 const QUALITY_TEXT: Record<QualityLevel, { name: string; hint: string }> = {
@@ -31,8 +29,6 @@ export type Menu = {
     onSkinStep(fn: (step: number) => void): void;
     /** Horizontal drag on the avatar screen, in pixels. */
     onAvatarDrag(fn: (dx: number) => void): void;
-    /** Fired when leaving the photos screen after something changed. */
-    onPhotosChanged(fn: () => void): void;
     /** Any button press, for the click sound. */
     onButton(fn: () => void): void;
     /** Reflects the current graphics preset on the settings screen. */
@@ -58,7 +54,13 @@ const TEMPLATE = `
         </div>
         <nav class="menu-buttons">
             <button class="mc-btn wide" data-action="play">Jugar</button>
-            <button class="mc-btn wide" data-action="photos">Subir fotos</button>
+            <a
+                class="mc-btn wide menu-link"
+                href="./upload.html"
+                target="_blank"
+                rel="noopener noreferrer"
+                data-action="upload-link"
+            >Subir fotos</a>
             <div class="mc-row">
                 <button class="mc-btn" data-action="avatar">Avatar</button>
                 <button class="mc-btn" data-action="settings">Ajustes</button>
@@ -86,20 +88,6 @@ const TEMPLATE = `
         <button class="mc-btn wide" data-action="back">Listo</button>
     </section>
 
-    <section class="screen photos-screen" data-screen="photos">
-        <h2 class="screen-title">Subir fotos</h2>
-        <div class="mc-panel photos-panel" data-drop>
-            <div class="thumbs" data-thumbs></div>
-            <p class="photos-empty" data-empty>Aún no hay fotos. Añádelas o arrástralas aquí.</p>
-        </div>
-        <p class="photos-note" data-note></p>
-        <div class="mc-row">
-            <button class="mc-btn" data-action="add-photos">Añadir fotos…</button>
-            <button class="mc-btn" data-action="back">Listo</button>
-        </div>
-        <input type="file" accept="image/*" multiple hidden data-file />
-    </section>
-
     <section class="screen avatar-screen" data-screen="avatar">
         <div class="avatar-drag" data-drag></div>
         <div class="mc-panel avatar-panel">
@@ -125,13 +113,12 @@ const TEMPLATE = `
 </div>`;
 
 /**
- * The title screen over the live world, plus its sub-screens: photo uploads, the avatar picker
- * and the goodbye screen. Plain DOM; it only emits intents and never touches the game state.
+ * The title screen over the live world, plus its sub-screens: the avatar picker, settings and
+ * the goodbye screen. Plain DOM; it only emits intents and never touches the game state.
  *
- * @param store - Where uploaded photos go.
  * @returns The menu handle.
  */
-export const createMenu = (store: MemoryStore): Menu => {
+export const createMenu = (): Menu => {
     document.body.insertAdjacentHTML('beforeend', TEMPLATE);
     const root = document.querySelector<HTMLElement>('[data-menu]')!;
     const q = <T extends HTMLElement>(selector: string) => root.querySelector<T>(selector)!;
@@ -150,10 +137,6 @@ export const createMenu = (store: MemoryStore): Menu => {
         screens.set(el.dataset.screen as MenuScreen, el);
     });
     const splash = q('[data-splash]');
-    const thumbs = q('[data-thumbs]');
-    const empty = q('[data-empty]');
-    const note = q('[data-note]');
-    const fileInput = q<HTMLInputElement>('[data-file]');
     const skinName = q('[data-skin-name]');
     const skinCount = q('[data-skin-count]');
     const installBanner = q('[data-install-banner]');
@@ -166,7 +149,6 @@ export const createMenu = (store: MemoryStore): Menu => {
         screen: [] as ((s: MenuScreen) => void)[],
         skinStep: [] as ((s: number) => void)[],
         drag: [] as ((dx: number) => void)[],
-        photos: [] as (() => void)[],
         button: [] as (() => void)[],
         quality: [] as ((level: QualityLevel) => void)[],
         install: [] as (() => void)[],
@@ -199,56 +181,9 @@ export const createMenu = (store: MemoryStore): Menu => {
     renderQuality();
 
     let screen: MenuScreen = 'title';
-    let photosDirty = false;
     let lastSplash = '';
 
-    const renderThumbs = () => {
-        thumbs.replaceChildren(
-            ...store.items.map((item) => {
-                const card = document.createElement('figure');
-                card.className = 'thumb';
-                const img = document.createElement('img');
-                img.src = item.url;
-                img.alt = item.name;
-                const caption = document.createElement('input');
-                caption.type = 'text';
-                caption.maxLength = CAPTION_MAX;
-                caption.placeholder = 'Escribe un texto…';
-                caption.value = item.caption;
-                caption.addEventListener('input', () => {
-                    store.setCaption(item.id, caption.value);
-                    photosDirty = true;
-                });
-                const remove = document.createElement('button');
-                remove.className = 'thumb-remove';
-                remove.textContent = '×';
-                remove.setAttribute('aria-label', 'Quitar foto');
-                remove.addEventListener('click', () => {
-                    store.remove(item.id);
-                    photosDirty = true;
-                    renderThumbs();
-                });
-                card.append(img, caption, remove);
-                return card;
-            })
-        );
-        empty.classList.toggle('hidden', store.items.length > 0);
-        note.textContent =
-            `${store.items.length} subidas · caben ${store.remaining} más · ` + 'se quedan solo durante esta sesión';
-    };
-
-    const addFiles = (files: Iterable<File>) => {
-        if (store.add(files) > 0) {
-            photosDirty = true;
-        }
-        renderThumbs();
-    };
-
     const showScreen = (next: MenuScreen) => {
-        if (screen === 'photos' && next !== 'photos' && photosDirty) {
-            photosDirty = false;
-            handlers.photos.forEach((fn) => fn());
-        }
         screen = next;
         screens.forEach((el, key) => el.classList.toggle('active', key === next));
         root.dataset.screen = next;
@@ -256,9 +191,6 @@ export const createMenu = (store: MemoryStore): Menu => {
             lastSplash = pickSplash(new Date(), lastSplash);
             splash.textContent = lastSplash;
             splash.style.setProperty('--len', String(lastSplash.length));
-        }
-        if (next === 'photos') {
-            renderThumbs();
         }
         handlers.screen.forEach((fn) => fn(next));
     };
@@ -273,8 +205,8 @@ export const createMenu = (store: MemoryStore): Menu => {
             case 'play':
                 handlers.play.forEach((fn) => fn());
                 break;
-            case 'photos':
-                showScreen('photos');
+            case 'upload-link':
+                // External link opens `./upload.html` natively in a new tab.
                 break;
             case 'avatar':
                 showScreen('avatar');
@@ -294,9 +226,6 @@ export const createMenu = (store: MemoryStore): Menu => {
             case 'quit':
                 handlers.quit.forEach((fn) => fn());
                 break;
-            case 'add-photos':
-                fileInput.click();
-                break;
             case 'prev-skin':
                 handlers.skinStep.forEach((fn) => fn(-1));
                 break;
@@ -312,31 +241,6 @@ export const createMenu = (store: MemoryStore): Menu => {
             case 'dismiss-pwa':
                 handlers.installDismiss.forEach((fn) => fn());
                 break;
-        }
-    });
-
-    fileInput.addEventListener('change', () => {
-        if (fileInput.files) {
-            addFiles(fileInput.files);
-        }
-        fileInput.value = '';
-    });
-
-    const drop = screens.get('photos')!;
-    drop.addEventListener('dragover', (event) => {
-        event.preventDefault();
-        drop.classList.add('dragging');
-    });
-    drop.addEventListener('dragleave', (event) => {
-        if (event.target === drop) {
-            drop.classList.remove('dragging');
-        }
-    });
-    drop.addEventListener('drop', (event) => {
-        event.preventDefault();
-        drop.classList.remove('dragging');
-        if (event.dataTransfer?.files) {
-            addFiles(event.dataTransfer.files);
         }
     });
 
@@ -392,7 +296,6 @@ export const createMenu = (store: MemoryStore): Menu => {
         onScreen: (fn) => handlers.screen.push(fn),
         onSkinStep: (fn) => handlers.skinStep.push(fn),
         onAvatarDrag: (fn) => handlers.drag.push(fn),
-        onPhotosChanged: (fn) => handlers.photos.push(fn),
         onButton: (fn) => handlers.button.push(fn),
         setQuality(level) {
             quality = level;

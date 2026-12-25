@@ -1,11 +1,17 @@
+export type MemoryBlobLoader = (signal?: AbortSignal) => Promise<{ blob: Blob; objectUrl: string }>;
+
 export type Memory = {
-    /** Image URL, or null for a placeholder card. */
+    /** Image URL, or null for a placeholder or not-yet-loaded remote photo. */
     url: string | null;
     caption: string;
-    /** Raw date string from the manifest. */
+    /** Raw date string from the manifest or Neon. */
     date: string;
     /** Human date in Spanish, e.g. "14 de febrero de 2024". */
     dateLabel: string;
+    /** Optional Neon photo ID for persisted remote photos. */
+    photoId?: string;
+    /** Optional lazy blob loader; PhotoWall populates `url` once loaded and revokes it on destroy. */
+    loadBlob?: MemoryBlobLoader;
 };
 
 type ManifestEntry = { file?: string; caption?: string; date?: string };
@@ -36,6 +42,8 @@ export const formatDate = (raw: string) => {
     return new Intl.DateTimeFormat('es-MX', { day: 'numeric', month: 'long', year: 'numeric' }).format(parsed);
 };
 
+/** Maximum caption length shown below a polaroid frame. */
+export const CAPTION_MAX = 40;
 /** The wall never shows fewer cards than this; empty slots get pastel placeholders. */
 export const MIN_CARDS = 12;
 /** Beyond this the cards get too small to read. */
@@ -50,15 +58,15 @@ export const placeholderMemories = (count = MIN_CARDS, from = 0): Memory[] =>
     }));
 
 /**
- * The wall's cards: the manifest's memories, then the ones uploaded this session, then
- * placeholders up to {@link MIN_CARDS}, capped at {@link MAX_CARDS}.
+ * The wall's cards: the manifest's memories, then persisted Neon memories, then placeholders up
+ * to {@link MIN_CARDS}, capped at {@link MAX_CARDS}.
  *
  * @param manifest - Memories from `memories.json`.
- * @param uploads - Memories uploaded from the menu.
+ * @param remote - Persisted remote memories (e.g. Neon).
  * @returns The cards in wall order.
  */
-export const mergeMemories = (manifest: Memory[], uploads: Memory[]): Memory[] => {
-    const cards = [...manifest, ...uploads].slice(0, MAX_CARDS);
+export const mergeMemories = (manifest: Memory[], remote: Memory[]): Memory[] => {
+    const cards = [...manifest, ...remote].slice(0, MAX_CARDS);
     return cards.length >= MIN_CARDS
         ? cards
         : [...cards, ...placeholderMemories(MIN_CARDS - cards.length, cards.length)];

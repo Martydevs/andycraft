@@ -228,7 +228,7 @@ export class Polaroid {
 
         this.card.setLocalScale(scale, scale, scale);
 
-        if (!memory.url) {
+        if (!memory.url && !memory.loadBlob) {
             this.setPlaceholder(device);
         }
     }

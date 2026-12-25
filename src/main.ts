@@ -3,9 +3,9 @@ import { Color, Vec3 } from 'playcanvas';
 import { createApp, loadAmmo } from './app';
 import { createAudio, createFootsteps } from './audio/audio';
 import { createGameState } from './game-state';
-import { loadManifest, MAX_CARDS } from './memories/manifest';
+import { loadManifest } from './memories/manifest';
 import { createMemories } from './memories/memories';
-import { createSessionStore } from './memories/uploads';
+import { loadNeonMemories } from './memories/neon-memories';
 import { createAvatar } from './player/avatar';
 import { createPlayer } from './player/controller';
 import { loadSkins } from './player/skins';
@@ -102,7 +102,7 @@ const views = createViews(app, player, avatar);
 
 // ---- memories -------------------------------------------------------------------------------
 
-const manifest = await loadManifest();
+const [manifest, neonMemories] = await Promise.all([loadManifest(), loadNeonMemories()]);
 await Promise.race([document.fonts.load("500 34px 'Caveat'"), new Promise((r) => setTimeout(r, 2500))]);
 let viewing = -1;
 
@@ -112,7 +112,7 @@ const showMemory = (index: number) => {
     hud.showMemory(list[viewing], viewing, list.length);
 };
 
-const memories = createMemories(app, house.photoWall, manifest, player.camera, canvas, {
+const memories = createMemories(app, house.photoWall, manifest, neonMemories, player.camera, canvas, {
     active: () => state.state === 'playing' && (inputMode.isTouch || document.pointerLockElement === canvas),
     onHover: (index) => {
         hud.setHover(index >= 0);
@@ -126,11 +126,10 @@ const memories = createMemories(app, house.photoWall, manifest, player.camera, c
         state.openViewer();
     }
 });
-const store = createSessionStore(() => MAX_CARDS - manifest.length);
 
 // ---- title menu -------------------------------------------------------------------------------
 
-const menu = createMenu(store);
+const menu = createMenu();
 const feet = new Vec3();
 const menuCamera = createMenuCamera(app, player.camera, {
     center: new Vec3(HOUSE.centerX, WORLD.ground, HOUSE.centerZ),
@@ -169,7 +168,6 @@ menu.onAvatarDrag((dx) => {
     avatarSpin += dx * 0.6;
     lastDrag = clock;
 });
-menu.onPhotosChanged(() => memories.rebuild(store.memories()));
 menu.setQuality(quality.level);
 menu.onQuality((level) => quality.set(level));
 menu.onPlay(() => {
@@ -351,11 +349,11 @@ if (params.has('stats')) {
  *
  * - `spawn|path|door|wall|room|sign|third`: a fixed gameplay view with the HUD and menu hidden
  *   (`third` is the F5 view from behind at the spawn).
- * - `menu|photos|avatar`: that menu screen over the live world (`&skin=1..n` picks the skin).
+ * - `menu|avatar`: that menu screen over the live world (`&skin=1..n` picks the skin).
  */
 const shot = params.get('shot');
 if (shot) {
-    const menuScreens: Record<string, MenuScreen> = { menu: 'title', photos: 'photos', avatar: 'avatar' };
+    const menuScreens: Record<string, MenuScreen> = { menu: 'title', avatar: 'avatar' };
     if (menuScreens[shot]) {
         menu.showScreen(menuScreens[shot]);
         // hold the avatar still at a chosen turn (`&turn=degrees`) for comparable shots

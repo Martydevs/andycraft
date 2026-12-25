@@ -22,6 +22,10 @@ export class PhotoWall {
 
     private readonly app: AppBase;
 
+    private readonly ownedObjectUrls: string[] = [];
+
+    private readonly abortController = new AbortController();
+
     private developStart = -1;
 
     private developTime = 0;
@@ -74,19 +78,32 @@ export class PhotoWall {
 
     /** Fetches and decodes the photos a couple at a time, smallest GPU footprint first. */
     async loadPhotos() {
-        const queue = this.polaroids.filter((p) => p.memory.url);
+        const queue = this.polaroids.filter((p) => p.memory.url || p.memory.loadBlob);
         const worker = async () => {
             for (;;) {
                 const polaroid = queue.shift();
                 if (!polaroid || this.destroyed) {
                     return;
                 }
+                let createdObjectUrl: string | null = null;
                 try {
-                    const response = await fetch(polaroid.memory.url!);
-                    if (!response.ok) {
-                        throw new Error(`HTTP ${response.status}`);
+                    let blob: Blob;
+                    if (polaroid.memory.loadBlob) {
+                        const loaded = await polaroid.memory.loadBlob(this.abortController.signal);
+                        createdObjectUrl = loaded.objectUrl;
+                        if (this.destroyed) {
+                            URL.revokeObjectURL(createdObjectUrl);
+                            return;
+                        }
+                        blob = loaded.blob;
+                    } else {
+                        const response = await fetch(polaroid.memory.url!, { signal: this.abortController.signal });
+                        if (!response.ok) {
+                            throw new Error(`HTTP ${response.status}`);
+                        }
+                        blob = await response.blob();
                     }
-                    const blob = await response.blob();
+
                     const bitmap = await createImageBitmap(blob, {
                         resizeWidth: 512,
                         resizeQuality: 'high',
@@ -94,14 +111,26 @@ export class PhotoWall {
                     });
                     // the wall may have been rebuilt while this photo decoded
                     if (!this.destroyed) {
+                        if (createdObjectUrl) {
+                            this.ownedObjectUrls.push(createdObjectUrl);
+                            polaroid.memory.url = createdObjectUrl;
+                            createdObjectUrl = null;
+                        }
                         polaroid.setPhoto(this.app.graphicsDevice, bitmap);
+                    } else if (createdObjectUrl) {
+                        URL.revokeObjectURL(createdObjectUrl);
+                        createdObjectUrl = null;
                     }
                     bitmap.close();
                 } catch (error) {
+                    if (createdObjectUrl) {
+                        URL.revokeObjectURL(createdObjectUrl);
+                    }
                     if (this.destroyed) {
                         return;
                     }
-                    console.warn(`[memories] could not load ${polaroid.memory.url}:`, error);
+                    const label = polaroid.memory.photoId ?? polaroid.memory.url ?? 'photo';
+                    console.warn(`[memories] could not load ${label}:`, error);
                     polaroid.setPlaceholder(this.app.graphicsDevice);
                 }
             }
@@ -135,13 +164,21 @@ export class PhotoWall {
         }
     }
 
-    /** Frees every card's textures and removes the wall from the scene. */
+    /** Frees every card's textures, revokes owned object URLs, and removes the wall from the scene. */
     destroy() {
         if (this.destroyed) {
             return;
         }
         this.destroyed = true;
+        this.abortController.abort();
+        for (const url of this.ownedObjectUrls) {
+            URL.revokeObjectURL(url);
+        }
+        this.ownedObjectUrls.length = 0;
         for (const p of this.polaroids) {
+            if (p.memory.loadBlob) {
+                p.memory.url = null;
+            }
             p.destroy();
         }
         this.polaroids.length = 0;

@@ -15,17 +15,17 @@ export type Memories = {
     readonly interaction: Interaction;
     /** Starts the developing sequence (the first time she walks in). */
     develop(): void;
-    /** Rebuilds the wall with the given uploads after the manifest's memories. */
-    rebuild(uploads: Memory[]): void;
+    /** Rebuilds the wall with the given remote memories after the manifest's memories. */
+    rebuild(remote: Memory[]): void;
 };
 
 /**
- * Owns the photo wall and its crosshair interaction, so both can be rebuilt when photos are
- * added from the menu. Photos load lazily after each build.
+ * Owns the photo wall and its crosshair interaction. Photos load lazily after each build.
  *
  * @param app - The application.
  * @param rect - Where the collage goes.
  * @param manifest - The memories from `memories.json`.
+ * @param remote - Persisted remote memories (e.g. Neon).
  * @param camera - The camera the crosshair ray starts from.
  * @param canvas - The canvas that receives clicks.
  * @param callbacks - Hover and click handling.
@@ -35,6 +35,7 @@ export const createMemories = (
     app: AppBase,
     rect: WallRect,
     manifest: Memory[],
+    remote: Memory[],
     camera: Entity,
     canvas: HTMLCanvasElement,
     callbacks: Callbacks
@@ -44,10 +45,10 @@ export const createMemories = (
     let interaction: Interaction | null = null;
     let developed = false;
 
-    const build = (uploads: Memory[]) => {
+    const build = (remoteMemories: Memory[]) => {
         interaction?.destroy();
         wall?.destroy();
-        list = mergeMemories(manifest, uploads);
+        list = mergeMemories(manifest, remoteMemories);
         wall = new PhotoWall(app, rect, list);
         interaction = createInteraction(camera, canvas, wall, callbacks);
         if (developed) {
@@ -57,7 +58,7 @@ export const createMemories = (
         }
         void wall.loadPhotos();
     };
-    build([]);
+    build(remote);
 
     return {
         get list() {
